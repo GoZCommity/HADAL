@@ -36,7 +36,7 @@ def main():
     except (TypeError, ValueError): pass
     w = webview.create_window("Tanto", url, **pos, min_size=(380, 560), background_color="#04060d" if server.prefs.dark() else "#e6ecfb", hidden=quietly, text_select=True)
     server.window = w; quitting = threading.Event(); icon = None
-    server.update.quit_app = lambda: (quitting.set(), w.destroy()); threading.Thread(target=server.update.watch, daemon=True).start()
+    server.update.quit_app = lambda: (quitting.set(), w.destroy()); threading.Thread(target=server.update.watch, daemon=True).start(); threading.Thread(target=server.update.autoget, daemon=True).start()
 
     server.prefs.window = w; w.events.shown += lambda: server.prefs.chrome()
 

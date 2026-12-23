@@ -29,7 +29,7 @@ Tanto used to be called HADAL, then Bluejay. If you have either one, press **Upd
 
 1. Download **Tanto-Setup.exe** from the [latest release](https://github.com/GoZCommity/HADAL/releases/latest).
 2. Run it. It installs for you only, so it doesn't ask for an administrator password.
-3. If Home shows **Get FFmpeg**, click it once. The video, audio and recording tools need it, and Tanto sets it up by itself.
+3. That's it. Setup puts Tanto on your desktop and in the Start menu. The first time it opens, it downloads FFmpeg (about 105 MB) by itself if your PC doesn't have it, because the video, audio and recording tools need it. You can turn that off in **Settings > Updates**.
 
 Windows may show "Windows protected your PC" because the installer isn't signed. Choose **More info**, then **Run anyway**.
 
@@ -66,7 +66,7 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python main.py                 # run it
 .venv\Scripts\pyinstaller tanto.spec         # dist\Tanto\Tanto.exe
-ISCC /DVersion=2.1.0 installer.iss           # Output\Tanto-Setup.exe
+ISCC /DVersion=2.1.1 installer.iss           # Output\Tanto-Setup.exe
 ```
 
 ## Ship an update

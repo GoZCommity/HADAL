@@ -24,7 +24,7 @@ DEFAULTS = {
     "out": str(HOME), "clip_seconds": 30, "clip_fps": 60, "clip_mic": False, "clip_auto": False,
     "hotkeys": {"clip": "Ctrl+Shift+F9", "record": "Ctrl+Shift+F10", "shot": "Ctrl+Shift+F11",
                 "ocr": "Ctrl+Shift+F12", "click": "Ctrl+Shift+F8", "open": "Ctrl+Shift+Space"},
-    "tray": False, "toasts": True, "updates": True, "recipes": [], "watch": [], "sounds": [], "win": None, "theme": "dark", "zoom": 100, "calm": False, "after": "show", "favs": ["studio", "captions", "shrink", "clips", "record", "shot", "phone", "recipes"],
+    "tray": False, "toasts": True, "updates": True, "addons": True, "recipes": [], "watch": [], "sounds": [], "win": None, "theme": "dark", "zoom": 100, "calm": False, "after": "show", "favs": ["studio", "captions", "shrink", "clips", "record", "shot", "phone", "recipes"],
     "recent": [], "store": {},
 }
 _sfile = HOME / "settings.json"

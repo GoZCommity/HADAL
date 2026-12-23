@@ -117,7 +117,7 @@ def clip_start(**o):
 C = capture
 API = {
     "boot": lambda: {"update": update.state, "settings": settings, "native": bool(window), "ffmpeg": bool(FFMPEG and FFPROBE), "state": C.state(), "menu": auto.menu(), "autostart": prefs.autostart(), "bad": C.hotkeys.bad, "home": str(Path.home()), "monitors": C.monitors()[1:], "jobs": [j.view() for j in reversed(jobs.values())]},
-    "update_check": update.check, "update_install": update.install, "get_ffmpeg": update.get_ffmpeg, "weblink": lambda url: weblink(url),
+    "update_check": update.check, "update_install": update.install, "get_ffmpeg": update.get_ffmpeg, "ffmpeg_job": lambda: (lambda j: j and j.view())(update.ffmpeg_job()), "weblink": lambda url: weblink(url),
     "settings": lambda patch: save_settings(patch), "store": lambda key, value: (settings["store"].__setitem__(key, value), save_settings())[0], "hotkeys": set_hotkeys,
     "run": run_tool, "jobs": lambda: [j.view() for j in reversed(jobs.values())], "job": lambda id: jobs[id].view() if id in jobs else None, "cancel": lambda id: jobs[id].cancel() if id in jobs else None,
     "pick": pick_files, "reveal": reveal, "open": open_path, "fileinfo": fileinfo, "library": library, "compact": compact, "probe": media.mediainfo, "copyfile": lambda paths: system.clip_files(paths), "copyimage": lambda path: system.clip_image(images.load(path)), "recycle": lambda paths: system.recycle(paths),

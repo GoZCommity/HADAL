@@ -3,7 +3,7 @@ import hashlib, json, os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from core import *
 
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 REPO = "GoZCommity/HADAL"  # the GitHub repository releases come from
 REPO_ID = 1508091093  # stays the same if the repository is ever renamed
 ASSET = "Tanto-Setup.exe"
@@ -79,4 +79,15 @@ def get_ffmpeg():
         shutil.rmtree(OWN_FFMPEG, True); shutil.move(str(new), str(OWN_FFMPEG))
         if not find_ffmpeg(): raise UserError("FFmpeg couldn't be set up. Try again.")
         emit("ffmpeg"); return []
-    return start_job("ffmpeg", "Get FFmpeg", go).view()
+    with _one: return (ffmpeg_job() or start_job("ffmpeg", "Get FFmpeg", go)).view()
+
+_one = threading.Lock()
+def ffmpeg_job(): return next((j for j in list(jobs.values()) if j.tool == "ffmpeg" and j.status == "running"), None)
+def autoget(waits=(2, 60, 300, 1800)):
+    """Fetches FFmpeg by itself when this PC doesn't have it. A download that stops is tried again later; one the person cancels is left alone."""
+    for w in waits:
+        time.sleep(w)
+        if find_ffmpeg() or not settings.get("addons", True): return
+        j = jobs[get_ffmpeg()["id"]]
+        while j.status == "running": time.sleep(.5)
+        if j.status != "error": return

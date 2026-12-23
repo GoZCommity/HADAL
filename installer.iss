@@ -28,9 +28,6 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=no
 
-[Tasks]
-Name: desktopicon; Description: "Put a shortcut on the desktop"
-
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
 ; what versions with the earlier names, HADAL and Bluejay, left behind
@@ -61,8 +58,7 @@ Source: "{#Dist}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ig
 
 [Icons]
 Name: "{autoprograms}\Tanto"; Filename: "{app}\Tanto.exe"; AppUserModelID: "tanto.toolbox"
-Name: "{autodesktop}\Tanto"; Filename: "{app}\Tanto.exe"; AppUserModelID: "tanto.toolbox"; Tasks: desktopicon
-Name: "{autodesktop}\Tanto"; Filename: "{app}\Tanto.exe"; AppUserModelID: "tanto.toolbox"; Check: HadOldIcon
+Name: "{autodesktop}\Tanto"; Filename: "{app}\Tanto.exe"; AppUserModelID: "tanto.toolbox"; Check: WantIcon
 
 [Run]
 ; Opened through Explorer: Windows stops anything Setup starts itself from following links, and winget installs FFmpeg as a link.
@@ -70,15 +66,16 @@ Filename: "{win}\explorer.exe"; Parameters: """{app}\Tanto.exe"""; Description: 
 Filename: "{win}\explorer.exe"; Parameters: """{app}\Tanto.exe"""; Flags: nowait; Check: Relaunch
 
 [Code]
-var OldIcon, OldMenu: Boolean;
+var OldIcon, OldMenu, NewHere: Boolean;
 function HadMenu: Boolean;
 begin
   Result := OldMenu;
 end;
 
-function HadOldIcon: Boolean;
+{ A first install always gets a desktop shortcut. An update keeps it, but doesn't bring back one that was deleted. }
+function WantIcon: Boolean;
 begin
-  Result := OldIcon and not WizardIsTaskSelected('desktopicon');
+  Result := NewHere or OldIcon;
 end;
 
 function Relaunch: Boolean;
@@ -105,7 +102,8 @@ end;
 
 function InitializeSetup: Boolean;
 begin
-  OldIcon := FileExists(ExpandConstant('{autodesktop}\HADAL.lnk')) or FileExists(ExpandConstant('{autodesktop}\Bluejay.lnk'));
+  OldIcon := FileExists(ExpandConstant('{autodesktop}\HADAL.lnk')) or FileExists(ExpandConstant('{autodesktop}\Bluejay.lnk')) or FileExists(ExpandConstant('{autodesktop}\Tanto.lnk'));
+  NewHere := not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8E0B7C52-6F0E-4B1E-9C67-6B1D5C2A4F10}_is1');
   OldMenu := RegKeyExists(HKCU, 'Software\Classes\*\shell\Bluejay');
   Result := AppClosed(WizardSilent);
 end;
