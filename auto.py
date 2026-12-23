@@ -135,13 +135,13 @@ def opened(paths):
         _open["t"] = threading.Timer(.5, go); _open["t"].daemon = True; _open["t"].start()
     return True
 
-MENU = r"Software\Classes\*\shell\Bluejay"
+MENU = r"Software\Classes\*\shell\Tanto"
 def menu(on=None):
     import winreg as R
     if on is not None:
-        if not getattr(sys, "frozen", False): raise UserError("This works once Bluejay is installed.")
+        if not getattr(sys, "frozen", False): raise UserError("This works once Tanto is installed.")
         if on:
-            with R.CreateKey(R.HKEY_CURRENT_USER, MENU) as k: R.SetValueEx(k, None, 0, R.REG_SZ, "Open in Bluejay"); R.SetValueEx(k, "Icon", 0, R.REG_SZ, sys.executable)
+            with R.CreateKey(R.HKEY_CURRENT_USER, MENU) as k: R.SetValueEx(k, None, 0, R.REG_SZ, "Open in Tanto"); R.SetValueEx(k, "Icon", 0, R.REG_SZ, sys.executable)
             with R.CreateKey(R.HKEY_CURRENT_USER, MENU + r"\command") as k: R.SetValueEx(k, None, 0, R.REG_SZ, f'"{sys.executable}" "%1"')
         else:
             for s in (MENU + r"\command", MENU):

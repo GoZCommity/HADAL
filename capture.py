@@ -122,7 +122,7 @@ class Recorder:
 
     def _spawn(self, args, feed):
         self.log = open(TMP / f"ff-{id(self)}.log", "wb"); self.feed = feed
-        self.p = subprocess.Popen([FFMPEG, "-hide_banner", "-y", "-loglevel", "error", *map(str, args)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log, creationflags=NOWIN | (0 if os.environ.get("BLUEJAY_QUIET") else 0x8000))
+        self.p = subprocess.Popen([FFMPEG, "-hide_banner", "-y", "-loglevel", "error", *map(str, args)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log, creationflags=NOWIN | (0 if os.environ.get("TANTO_QUIET") else 0x8000))
         self.th = threading.Thread(target=feed.run, args=(self.p.stdin,), daemon=True); self.th.start(); self.t0 = time.time()
 
     def _err(self):
@@ -327,7 +327,7 @@ ov = Overlay()
 
 def toast(text):
     emit("toast", text=text)
-    if not settings.get("toasts") or os.environ.get("BLUEJAY_QUIET"): return
+    if not settings.get("toasts") or os.environ.get("TANTO_QUIET"): return
     def f():
         import tkinter.font as tf
         fo = tf.Font(family="Bahnschrift", size=13); w = fo.measure(text) + 52; m = monitors()[1]; t = ov.top(m["left"] + m["width"] - w - 24, m["top"] + 24, w, 44, "#02060f", through=True)

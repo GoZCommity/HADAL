@@ -93,7 +93,7 @@ def span(i, o):
 
 FONT = "C:/Windows/Fonts/"
 def textfile(p, text, name="t.txt", font="bahnschrift.ttf"):
-    (p.tmp / name).write_text(text, "utf-8")
+    (p.tmp / name).write_text(text, "utf-8", newline="\n")
     src = Path(FONT + font)
     if not src.exists(): src = Path(FONT + "arialbd.ttf")
     shutil.copy(src, p.tmp / "f.ttf")
@@ -613,3 +613,51 @@ def mediainfo(path):
     i = probe(path); st = i.pop("streams")
     i["tracks"] = [{k: s.get(k) for k in ("index", "codec_type", "codec_long_name", "profile", "width", "height", "pix_fmt", "avg_frame_rate", "sample_rate", "channels", "bit_rate") if s.get(k) not in (None, "0/0")} for s in st]
     return i
+
+
+# ---------------------------------------------------------------- what the viewer needs: a film strip, a waveform, a playable copy
+_seen = {}
+def _once(kind, path, make):
+    p = Path(path)
+    if not p.is_file(): raise UserError(f"File not found: {p.name}")
+    k = (kind, str(p), p.stat().st_mtime_ns, p.stat().st_size)
+    if k not in _seen:
+        if len(_seen) > 60: _seen.clear()
+        _seen[k] = make(p)
+    return _seen[k]
+
+def strip(path, n=24):
+    """One JPEG with n evenly spaced frames next to each other."""
+    n = max(4, min(60, int(n)))
+    def make(p):
+        i = probe(p); d = i["duration"] or 1
+        if not i["video"]: raise UserError("There's no picture in this file.")
+        r = subprocess.run([FFMPEG, "-v", "error", *(["-skip_frame", "nokey"] if d > 20 else []), "-i", str(p), "-an", "-sn", "-vf", f"fps={n / d:.6f}:round=up,scale=-2:88,tile={n}x1:padding=0", "-frames:v", "1", "-q:v", "5", "-f", "mjpeg", "-"], capture_output=True, creationflags=NOWIN | 0x4000, timeout=90)
+        if not r.stdout: raise UserError("No preview for this file.")
+        return r.stdout
+    return _once(f"strip{n}", path, make)
+
+def peaks(path, n=600):
+    """How loud each of n slices is, 0 to 1."""
+    n = max(50, min(2000, int(n)))
+    def make(p):
+        import numpy as np
+        d = probe(p)["duration"] or 1; sr = 8000 if d < 1800 else 2000
+        r = subprocess.run([FFMPEG, "-v", "error", "-i", str(p), "-vn", "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"], capture_output=True, creationflags=NOWIN | 0x4000, timeout=120)
+        a = np.abs(np.frombuffer(r.stdout[:len(r.stdout) // 2 * 2], np.int16).astype(np.int32))
+        if not len(a): raise UserError("There's no sound in this file.")
+        e = np.linspace(0, len(a), n + 1).astype(int); v = np.array([a[x:max(y, x + 1)].max() if x < len(a) else 0 for x, y in zip(e, e[1:])]); return [round(float(x), 3) for x in v / max(1, v.max())]
+    return _once(f"peaks{n}", path, make)
+
+def playable(path):
+    """A small copy for files the window can't play by itself (AVI, WMV, ProRes...)."""
+    def make(p):
+        i = probe(p)
+        if (i["duration"] or 0) > 1200: raise UserError("This video is too long to preview, but the tool still works.")
+        d = TMP / "view"; d.mkdir(exist_ok=True); out = d / (uuid.uuid4().hex[:10] + (".mp4" if i["video"] else ".m4a"))
+        r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(p), *(["-vf", "scale=-2:'min(540,ih)',format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "27"] if i["video"] else ["-vn"]), "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-sn", str(out)], capture_output=True, creationflags=NOWIN | 0x4000, timeout=300)
+        if r.returncode or not out.exists(): raise UserError("No preview for this file, but the tool still works.")
+        return str(out)
+    r = _once("play", path, make)
+    if not os.path.exists(r): _seen.clear(); return playable(path)
+    return r

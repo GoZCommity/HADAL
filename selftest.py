@@ -1,9 +1,9 @@
-"""Bluejay.exe --selftest result.json : checks that every bundled part works, without a window, sound or screen capture."""
+"""Tanto.exe --selftest result.json : checks that every bundled part works, without a window, sound or screen capture."""
 import json, os, sys, time, traceback, urllib.request
 
 
 def run(out):
-    os.environ["BLUEJAY_QUIET"] = "1"
+    os.environ["TANTO_QUIET"] = "1"
     import psutil; psutil.Process().nice(64)
     from PIL import Image, ImageDraw
     import auto, core, images, media, net, server, system, capture as C
@@ -22,7 +22,7 @@ def run(out):
             time.sleep(.05)
         if j["status"] != "done": raise RuntimeError(f"{tool}: {j['error']}")
         return j["outputs"][0]["path"] if j["outputs"] else True
-    im = Image.new("RGB", (640, 200), "white"); ImageDraw.Draw(im).text((20, 60), "Bluejay reads 42", fill="black", font=images.font("plain", 48)); pic = str(core.TMP / "self.png"); im.save(pic)
+    im = Image.new("RGB", (640, 200), "white"); ImageDraw.Draw(im).text((20, 60), "Tanto reads 42", fill="black", font=images.font("plain", 48)); pic = str(core.TMP / "self.png"); im.save(pic)
     _, url = server.serve(0); base, key = url.split("?")[0], url.split("k=")[1]
 
     def ui():
@@ -33,13 +33,13 @@ def run(out):
     check("version", lambda: server.update.VERSION)
     check("interface", ui)
     check("ffmpeg", lambda: core.FFMPEG or False)
-    check("read text", lambda: "Bluejay" in C.ocr(im) or False)
+    check("read text", lambda: "Tanto" in C.ocr(im) or False)
     check("speech", lambda: job("tts", [], {"text": "Hello"}))
     check("pictures", lambda: job("iresize", [pic], {"width": 200}))
     check("pdf", lambda: job("pdfturn", [job("ipdf", [pic, pic], {})], {"pages": "1"}))
     check("pdf lock", lambda: job("pdflock", [job("ipdf", [pic], {})], {"password": "x"}))
     check("video", lambda: job("gif", [job("slideshow", [pic, pic], {"secs": 1})], {}))
-    check("qr", lambda: images.read_qr(images.load(net.qr_file({"text": "bluejay"}))) == ["bluejay"])
+    check("qr", lambda: images.read_qr(images.load(net.qr_file({"text": "tanto"}))) == ["tanto"])
     check("zip", lambda: job("zip", [pic], {}))
     check("recipe", lambda: (lambda j: ([time.sleep(.05) for _ in range(400) if j.status == "running"], j.error or len(j.outputs))[1] == 1)(auto.recipe_run([pic], [{"tool": "iresize", "opts": {"pct": 50}}, {"tool": "iconvert", "opts": {"format": "webp"}}], "Test")))
     check("graphics load", lambda: auto._Gpu().ok)

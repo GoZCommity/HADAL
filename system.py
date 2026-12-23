@@ -46,8 +46,8 @@ def kill(pids):
     for i in pids:
         try:
             p = psutil.Process(int(i))
-            if p.name().lower() in PROTECT: raise UserError(f"{p.name()} is part of Windows, so Bluejay won't end it.")
-            if p.pid == os.getpid(): raise UserError("That's Bluejay itself.")
+            if p.name().lower() in PROTECT: raise UserError(f"{p.name()} is part of Windows, so Tanto won't end it.")
+            if p.pid == os.getpid(): raise UserError("That's Tanto itself.")
             p.terminate(); n += 1
         except psutil.NoSuchProcess: pass
         except psutil.AccessDenied: raise UserError("Windows wouldn't allow it. That app may be running as administrator.")
@@ -172,7 +172,7 @@ _undo = []
 def guard(p):
     p = Path(p).resolve(); bad = [Path(os.environ.get(k, "C:/Windows")).resolve() for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(k)]
     tmp = TMP.parent.resolve()
-    if len(p.parts) < 3 or p == Path.home() or (any(p == b or b in p.parents for b in bad) and tmp not in p.parents): raise UserError("That folder belongs to Windows or your apps, so Bluejay won't move files in it.")
+    if len(p.parts) < 3 or p == Path.home() or (any(p == b or b in p.parents for b in bad) and tmp not in p.parents): raise UserError("That folder belongs to Windows or your apps, so Tanto won't move files in it.")
     return p
 
 
@@ -224,7 +224,7 @@ def rename_run(files, o):
     if any(x["clash"] for x in pl): raise UserError("Two files would get the same name. Add {n} to the pattern.")
     pl = [x for x in pl if x["name"] != x["new"]]; tmp = []; done = []
     for x in pl: guard(Path(x["from"]).parent)
-    for i, x in enumerate(pl): t = Path(x["from"]).with_name(f"~bluejay{os.getpid()}-{i}.tmp"); os.rename(x["from"], t); tmp.append(t)
+    for i, x in enumerate(pl): t = Path(x["from"]).with_name(f"~tanto{os.getpid()}-{i}.tmp"); os.rename(x["from"], t); tmp.append(t)
     for t, x in zip(tmp, pl): q = Path(x["from"]).with_name(x["new"]); os.rename(t, q); done.append((str(q), x["from"]))
     if done: _undo.append(done)
     return len(done)

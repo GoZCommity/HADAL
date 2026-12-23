@@ -6,6 +6,7 @@ const h = (t, p, ...c) => {
   for (const k in p || {}) { const v = p[k]; if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v) }
   e.append(...c.flat(9).filter(x => x != null && x !== false)); return e;
 };
+const icon = n => { const g = GLYPH[ICON[n] || n] || GLYPH['dots-three'], NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 256 256'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); g.forEach((d, i) => { if (!d) return; const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); if (!i) p.setAttribute('class', 'a'); s.append(p) }); return s };
 const $ = (s, r = document) => r.querySelector(s), put = (e, ...c) => (e.replaceChildren(...c.flat(9).filter(x => x != null && x !== false)), e);
 const sleep = ms => new Promise(r => setTimeout(r, ms)), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), pad2 = n => String(n).padStart(2, '0');
 const size = b => { if (!b) return '0 B'; const i = Math.min(4, Math.floor(Math.log10(b) / 3)); return (b / 10 ** (3 * i)).toFixed(i && b / 10 ** (3 * i) < 100 ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][i] };
@@ -14,7 +15,7 @@ const tsec = v => String(v).split(':').reduce((a, x) => a * 60 + (parseFloat(x) 
 const fileURL = p => `/file?k=${encodeURIComponent(KEY)}&path=${encodeURIComponent(p)}`;
 async function raw(path, body, hd = {}) { return fetch(path, {method: 'POST', headers: {'X-Key': KEY, ...hd}, body}) }
 async function api(name, args = {}) {
-  let r; try { r = await (await raw('/api/' + name, JSON.stringify(args))).json() } catch { throw Error('Bluejay lost its connection. Restart the app.') }
+  let r; try { r = await (await raw('/api/' + name, JSON.stringify(args))).json() } catch { throw Error('Tanto lost its connection. Restart the app.') }
   if (!r.ok) throw Error(r.error); return r.data;
 }
 /* events */
@@ -28,7 +29,7 @@ async function copy(t) { try { await navigator.clipboard.writeText(t) } catch { 
 const copyBtn = (f, l = 'Copy', c = '.g.s') => btn(l, () => copy(typeof f === 'function' ? f() : f), c);
 const store = (k, d) => A.s.store?.[k] ?? d, keep = (k, v) => { (A.s.store ||= {})[k] = v; clearTimeout(keep[k]); keep[k] = setTimeout(() => api('store', {key: k, value: v}).catch(() => 0), 400) };
 const setting = p => { Object.assign(A.s, p); return api('settings', {patch: p}) };
-function ask(title, text, yes = 'Continue') { return new Promise(r => { const done = v => { o.remove(); r(v) }, y = h('button.btn', {onclick: () => done(true)}, yes), o = h('div.ov', {onkeydown: e => e.key === 'Escape' && done(false), onclick: e => e.target === o && done(false)}, h('div.pal', {role: 'alertdialog'}, h('h3', title), h('p', text), h('div.bar', h('button.btn.g', {style: 'background:#e8eeff;color:#050a18', onclick: () => done(false)}, 'Cancel'), y))); document.body.append(o); y.focus() }) }
+function ask(title, text, yes = 'Continue') { return new Promise(r => { const done = v => { o.remove(); r(v) }, y = h('button.btn', {onclick: () => done(true)}, yes), o = h('div.ov', {onkeydown: e => e.key === 'Escape' && done(false), onclick: e => e.target === o && done(false)}, h('div.pal', {role: 'alertdialog'}, h('h3', title), h('p', text), h('div.bar', h('button.btn.g', {onclick: () => done(false)}, 'Cancel'), y))); document.body.append(o); y.focus() }) }
 
 /* ---------- form fields: [type, key, label, default, extra, when] ---------- */
 const rng = (k, l, d, min, max, step = 1, unit = '', when) => ({t: 'rng', k, l, d, min, max, step, unit, when}), sel = (k, l, d, o, when) => ({t: 'sel', k, l, d, o, when}), txt = (k, l, d = '', ph = '', when) => ({t: 'txt', k, l, d, ph, when}), area = (k, l, d = '', ph = '', when) => ({t: 'area', k, l, d, ph, when}),
@@ -80,26 +81,28 @@ function outCard(o, small) {
 }
 function jobView(j, extra) {
   if (j.status === 'running') return h('div', {style: 'margin:auto 0;display:grid;gap:18px'}, h('div.pct', Math.floor(j.progress * 100) + '%'), h('div.trk', h('i', {style: `width:${j.progress * 100}%`})), h('div.bar', h('span.note.grow', j.note || 'Working'), btn('Cancel', () => api('cancel', {id: j.id}), '.g.s')));
-  if (j.status === 'error') return h('div.err', {role: 'alert'}, j.error); if (j.status === 'cancelled') return h('div.empty', h('b', 'Cancelled'), 'Nothing was saved.');
+  if (j.status === 'error') return h('div.err', {role: 'alert'}, j.error); if (j.status === 'cancelled') return empty('Cancelled', 'Nothing was saved.');
   return h('div', {style: 'display:grid;gap:16px'}, extra?.(j), j.outputs.slice(0, 30).map((o, i) => outCard(o, i > 5)), j.outputs.length > 30 && h('p.note', `and ${j.outputs.length - 30} more in the same folder`));
 }
+/* what to do with a result, chosen in Settings */
+const finished = j => { const o = j.outputs?.[0]; if (!o) return; if (A.s.after === 'folder') api('reveal', {path: o.path}).catch(() => 0); if (A.s.after === 'copy' && !o.dir) api('copyfile', {paths: j.outputs.filter(x => !x.dir).map(x => x.path)}).then(() => toast('Copied. Paste it anywhere.')).catch(() => 0) };
 /* start a job and draw it into el until it ends */
 async function runJob(el, tool, files, opts, title, extra) {
   const j0 = await api('run', {tool, files, opts, title}); el._job = j0.id; let last = ''; const draw = j => { if (el._job !== j.id) return; const s = j.status + Math.floor(j.progress * 100) + j.note; if (s !== last) { last = s; put(el, jobView(j, extra)) } };
-  draw(j0); return new Promise((ok, no) => { const end = j => { draw(j); if (j.status !== 'running') { off(); clearInterval(t); j.status === 'done' ? ok(j) : no(j.status === 'error' ? Object.assign(Error(j.error), {shown: 1}) : Object.assign(Error('Cancelled'), {shown: 1})) } }, off = on('job', e => e.job.id === j0.id && end(e.job)), t = setInterval(async () => { const j = await api('job', {id: j0.id}).catch(() => 0); if (j) end(j) }, 2500) });
+  draw(j0); return new Promise((ok, no) => { const end = j => { draw(j); if (j.status !== 'running') { off(); clearInterval(t); j.status === 'done' ? (finished(j), ok(j)) : no(j.status === 'error' ? Object.assign(Error(j.error), {shown: 1}) : Object.assign(Error('Cancelled'), {shown: 1})) } }, off = on('job', e => e.job.id === j0.id && end(e.job)), t = setInterval(async () => { const j = await api('job', {id: j0.id}).catch(() => 0); if (j) end(j) }, 2500) });
 }
 const quiet = f => async (...a) => { try { return await f(...a) } catch (e) { if (!e.shown) throw e } };
-const empty = (b, t) => h('div.empty', h('b', b), t), pairs = o => h('table', h('tbody', Object.entries(o).map(([k, v]) => h('tr', h('td', {style: 'width:34%;color:#4a5a86'}, k), h('td', v == null ? '–' : typeof v === 'object' ? (v instanceof Node ? v : JSON.stringify(v)) : String(v))))));
+const empty = (b, t, i) => h('div.empty', i && icon(i), h('b', b), h('span', t)), pairs = o => h('table.kv', h('tbody', Object.entries(o).map(([k, v]) => h('tr', h('td', k), h('td', v == null ? '–' : typeof v === 'object' ? (v instanceof Node ? v : JSON.stringify(v)) : String(v))))));
 /* layout pieces used by custom tools */
 const split = (root, ctl = [], out = [], cls = '') => { const c = h('div.ctl', ctl), s = h('div.sheet' + cls, out); root.append(h('div.bd', c, s)); return [c, s] }, wide = (root, ...c) => { const s = h('div.sheet', c); root.append(h('div.bd.wide', s)); return s };
 
 /* ---------- draggable selection on a picture or video ---------- */
-function selector(src, isVideo, onchange, init) {
+function selector(src, isVideo, onchange, init, file) {
   const m = isVideo ? h('video', {src, controls: false, muted: true, preload: 'auto'}) : h('img', {src, alt: '', draggable: false}), r = {x: .15, y: .15, w: .7, h: .7, ...init}, hs = ['nw', 'ne', 'sw', 'se'].map(p => { const i = h('i', {style: `cursor:${p}-resize;${p[0] === 'n' ? 'top' : 'bottom'}:-8px;${p[1] === 'w' ? 'left' : 'right'}:-8px`}); i.dataset.p = p; return i }), b = h('div.rect', hs), w = h('div.wrap.clip', m, b), info = h('span.note'); let ratio = 0;
   const show = () => { b.style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`; const W = m.videoWidth || m.naturalWidth, H = m.videoHeight || m.naturalHeight; if (W) info.textContent = `${Math.round(r.w * W)} × ${Math.round(r.h * H)}` }; let t; const ch = () => { show(); clearTimeout(t); t = setTimeout(() => onchange({...r}), 120) };
   w.onpointerdown = e => { e.preventDefault(); const q = w.getBoundingClientRect(), X = (e.clientX - q.left) / q.width, Y = (e.clientY - q.top) / q.height, p = e.target.dataset.p, o = {...r}; let ax, ay, mode = p ? 'size' : e.target === b ? 'move' : 'size'; if (p) { ax = p[1] === 'w' ? o.x + o.w : o.x; ay = p[0] === 'n' ? o.y + o.h : o.y } else { ax = X; ay = Y } w.setPointerCapture(e.pointerId);
     w.onpointermove = e => { const x = clamp((e.clientX - q.left) / q.width, 0, 1), y = clamp((e.clientY - q.top) / q.height, 0, 1); if (mode === 'move') { r.x = clamp(o.x + x - X, 0, 1 - o.w); r.y = clamp(o.y + y - Y, 0, 1 - o.h) } else { let ww = Math.abs(x - ax), hh = Math.abs(y - ay); if (ratio) { hh = ww * q.width / q.height / ratio; const mh = y < ay ? ay : 1 - ay; if (hh > mh) { hh = mh; ww = hh * q.height / q.width * ratio } } r.x = x < ax ? ax - ww : ax; r.y = y < ay ? ay - hh : ay; r.w = Math.max(.01, ww); r.h = Math.max(.01, hh) } ch() }; w.onpointerup = () => { w.onpointermove = null } };
-  m.addEventListener(isVideo ? 'loadeddata' : 'load', () => { show(); onchange({...r}) }); m.onerror = () => put(w, h('p.note', {style: 'padding:20px;line-height:1.5'}, 'No preview for this format. The tool still works on the middle 70%.'));
+  m.addEventListener(isVideo ? 'loadeddata' : 'load', () => { show(); onchange({...r}) }); m.onerror = async () => { if (isVideo && file && !m._2) { m._2 = 1; try { m.src = fileURL(await api('playable', {path: file.path})); return } catch { } } put(w, h('p.note', {style: 'padding:20px;line-height:1.5'}, 'No preview for this format. The tool still works on the middle 70%.')) };
   const lock = x => { ratio = x; if (!x) return; const q = w.getBoundingClientRect(); let W = .9, H = W * q.width / q.height / x; if (H > .9) { H = .9; W = H * q.height / q.width * x } Object.assign(r, {w: W, h: H, x: (1 - W) / 2, y: (1 - H) / 2}); ch() };
   return {el: h('div', {style: 'display:grid;gap:8px'}, h('div.stage', w), h('div.bar', info, isVideo && h('input', {type: 'range', ariaLabel: 'Scrub', min: 0, max: 1000, value: 0, style: 'flex:1;--v:0%', oninput: e => { m.currentTime = e.target.value / 1000 * (m.duration || 0); e.target.style.setProperty('--v', e.target.value / 10 + '%') }}))), rect: r, lock};
 }

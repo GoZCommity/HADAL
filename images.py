@@ -31,7 +31,7 @@ def load(path):
     try:
         im = Image.open(path); im.load()
     except FileNotFoundError: raise UserError(f"File not found: {Path(path).name}")
-    except Exception: raise UserError(f"{Path(path).name} isn't a picture Bluejay can read.")
+    except Exception: raise UserError(f"{Path(path).name} isn't a picture Tanto can read.")
     im = ImageOps.exif_transpose(im)
     return im.convert("RGBA") if im.mode in ("RGBA", "LA", "P", "PA") else im.convert("RGB")
 
@@ -402,7 +402,7 @@ def anim(job, files, o):
 # ---- readers -------------------------------------------------------
 def info(path):
     try: im = Image.open(path)
-    except Exception: raise UserError(f"{Path(path).name} isn't a picture Bluejay can read.")
+    except Exception: raise UserError(f"{Path(path).name} isn't a picture Tanto can read.")
     st = Path(path).stat(); ex = {}
     try:
         e = im.getexif()

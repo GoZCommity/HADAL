@@ -2,12 +2,12 @@
 import http.server, inspect, json, mimetypes, os, secrets, subprocess, sys, threading, time, traceback, urllib.parse
 from pathlib import Path
 from core import *
-import auto, capture, images, media, net, system, update
+import auto, capture, images, media, net, prefs, studio, system, update
 
-KEY = os.environ.get("BLUEJAY_KEY") or secrets.token_urlsafe(18)
+KEY = os.environ.get("TANTO_KEY") or secrets.token_urlsafe(18)
 UI = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ui"
 window = None  # set by main when running as a desktop app
-mimetypes.add_type("text/javascript", ".js"); mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("text/javascript", ".js"); mimetypes.add_type("image/svg+xml", ".svg"); mimetypes.add_type("font/woff2", ".woff2")
 
 def tool_fn(tool, files, o):
     S = system
@@ -110,7 +110,7 @@ def clip_start(**o):
 
 C = capture
 API = {
-    "boot": lambda: {"update": update.state, "settings": settings, "native": bool(window), "ffmpeg": bool(FFMPEG and FFPROBE), "state": C.state(), "menu": auto.menu(), "bad": C.hotkeys.bad, "home": str(Path.home()), "monitors": C.monitors()[1:], "jobs": [j.view() for j in reversed(jobs.values())]},
+    "boot": lambda: {"update": update.state, "settings": settings, "native": bool(window), "ffmpeg": bool(FFMPEG and FFPROBE), "state": C.state(), "menu": auto.menu(), "autostart": prefs.autostart(), "bad": C.hotkeys.bad, "home": str(Path.home()), "monitors": C.monitors()[1:], "jobs": [j.view() for j in reversed(jobs.values())]},
     "update_check": update.check, "update_install": update.install, "get_ffmpeg": update.get_ffmpeg, "weblink": lambda url: weblink(url),
     "settings": lambda patch: save_settings(patch), "store": lambda key, value: (settings["store"].__setitem__(key, value), save_settings())[0], "hotkeys": set_hotkeys,
     "run": run_tool, "jobs": lambda: [j.view() for j in reversed(jobs.values())], "job": lambda id: jobs[id].view() if id in jobs else None, "cancel": lambda id: jobs[id].cancel() if id in jobs else None,
@@ -124,6 +124,7 @@ API = {
     "phone": net.phone.state, "phone_start": net.phone.start, "phone_stop": net.phone.stop, "phone_share": net.phone.share, "phone_unshare": net.phone.unshare, "qr": net.qr_svg, "qr_file": lambda **o: start_job("qr", "QR code", lambda j: [net.qr_file(o)]).view(), "translate": net.translate, "ping": net.ping, "site": net.site, "dns": net.dns, "netinfo": net.netinfo, "currency": net.currency, "weather": net.weather,
     "recipe_run": lambda files, steps, name="Recipe": auto.recipe_run(files, steps, name).view(), "watches": auto.watches, "opened": auto.opened, "menu": auto.menu, "draw": auto.draw_screen, "bar": lambda **o: auto.bar(o),
     "outputs": auto.outputs, "sound_play": auto.sound_play, "sound_stop": auto.sound_stop, "sound_keys": lambda: {"bad": C.hotkeys.reload()}, "sounds_on": lambda: list(auto._play),
+    "speech": studio.have, "peaks": media.peaks, "playable": media.playable, "chrome": prefs.chrome, "autostart": prefs.autostart, "usage": prefs.usage, "settings_export": prefs.export, "settings_import": prefs.restore, "settings_reset": lambda: (prefs.reset(), {"bad": C.hotkeys.reload()})[1],
     "savetext": lambda text, name="text", ext=".txt": (lambda p: (p.write_text(text, "utf-8"), str(p))[1])(outpath("Files", name, ext)),
 }
 
@@ -147,8 +148,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         keyed = secrets.compare_digest(q.get("k", "").encode(), KEY.encode())
         try:
             if u.path == "/":
-                if not keyed: return self.send("Open Bluejay from its own window.", "text/plain", 403)
-                return self.send((UI / "index.html").read_bytes(), "text/html; charset=utf-8", Cache_Control="no-store", Content_Security_Policy="default-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'")
+                if not keyed: return self.send("Open Tanto from its own window.", "text/plain", 403)
+                return self.send((UI / "index.html").read_text("utf-8").replace('data-theme="dark"', f'data-theme="{"dark" if prefs.dark() else "light"}"'), "text/html; charset=utf-8", Cache_Control="no-store", Content_Security_Policy="default-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'")
             if u.path == "/file" and keyed: return self.file(Path(q["path"]))
             f = (UI / u.path.lstrip("/")).resolve()
             if UI.resolve() in f.parents and f.is_file(): return self.send(f.read_bytes(), (mimetypes.guess_type(f.name)[0] or "application/octet-stream") + "; charset=utf-8", Cache_Control="no-store")
@@ -185,6 +186,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(json.dumps({"ok": True, "data": fileinfo([d / nm])}))
             a = json.loads(self.rfile.read(n) or b"{}"); name = u.path.rpartition("/")[2]
             if name == "events": s, e = wait_events(int(a.get("since", -1))); return self.send(json.dumps({"seq": s, "events": e}))
+            if name == "strip": return self.send(media.strip(a["path"], a.get("n", 24)), "image/jpeg")
+            if name == "vpreview": return self.send(studio.vpreview(a["path"], a.get("tool"), a.get("opts") or {}, a.get("at")), "image/jpeg")
             if name == "preview": return self.send(images.preview(a["path"], a["op"], a.get("opts") or {}), "image/png")
             fn = API.get(name)
             if not fn: raise UserError("Unknown request.")
@@ -214,7 +217,7 @@ def boot_hotkeys():
 
 
 def weblink(url):
-    """Opens a page in the browser; only Bluejay's own project pages."""
+    """Opens a page in the browser; only Tanto's own project pages."""
     if not url.startswith(f"https://github.com/{update.REPO}"): raise UserError("That link isn't allowed.")
     __import__("webbrowser").open(url); return True
 
@@ -240,7 +243,7 @@ def sweep():
 
 
 if __name__ == "__main__":  # development server
-    if os.environ.get("BLUEJAY_QUIET"): __import__("psutil").Process().nice(64)
+    if os.environ.get("TANTO_QUIET"): __import__("psutil").Process().nice(64)
     __import__("ctypes").windll.shcore.SetProcessDpiAwareness(2)
-    s, url = serve(int(os.environ.get("PORT", 8765))); os.environ.get("BLUEJAY_QUIET") or boot_hotkeys(); auto.start(); print("Bluejay dev server up", flush=True)
+    s, url = serve(int(os.environ.get("PORT", 8765))); os.environ.get("TANTO_QUIET") or boot_hotkeys(); auto.start(); print("Tanto dev server up", flush=True)
     while True: time.sleep(60)

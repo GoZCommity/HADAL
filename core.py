@@ -2,13 +2,15 @@
 import json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback, uuid
 from pathlib import Path
 
-HOME = Path(os.environ.get("BLUEJAY_HOME") or Path.home() / "Bluejay")
-OLD = Path(os.environ.get("BLUEJAY_OLD") or Path.home() / "Hadal")  # the app's first name
-if (os.environ.get("BLUEJAY_OLD") or not os.environ.get("BLUEJAY_HOME")) and not HOME.exists() and (OLD / "settings.json").exists():
-    try: os.rename(OLD, HOME)
-    except OSError: HOME = OLD  # something in it is open: carry on there and try again next time
+HOME = Path(os.environ.get("TANTO_HOME") or Path.home() / "Tanto")
+# folders from the app's earlier names, newest first
+OLD = [Path(p) for p in os.environ["TANTO_OLD"].split(";")] if os.environ.get("TANTO_OLD") else [Path.home() / "Bluejay", Path.home() / "Hadal"]
+if (os.environ.get("TANTO_OLD") or not os.environ.get("TANTO_HOME")) and not HOME.exists():
+    if _was := next((p for p in OLD if (p / "settings.json").exists()), None):
+        try: os.rename(_was, HOME)
+        except OSError: HOME = _was  # something in it is open: carry on there and try again next time
 HOME.mkdir(parents=True, exist_ok=True)
-TMP = Path(tempfile.gettempdir()) / "bluejay-work"
+TMP = Path(tempfile.gettempdir()) / "tanto-work"
 TMP.mkdir(parents=True, exist_ok=True)
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 
@@ -22,11 +24,21 @@ DEFAULTS = {
     "out": str(HOME), "clip_seconds": 30, "clip_fps": 60, "clip_mic": False, "clip_auto": False,
     "hotkeys": {"clip": "Ctrl+Shift+F9", "record": "Ctrl+Shift+F10", "shot": "Ctrl+Shift+F11",
                 "ocr": "Ctrl+Shift+F12", "click": "Ctrl+Shift+F8", "open": "Ctrl+Shift+Space"},
-    "tray": False, "toasts": True, "updates": True, "recipes": [], "watch": [], "sounds": [], "win": None, "favs": ["recipes", "shrink", "clips", "record", "shot", "phone", "dlvideo"],
+    "tray": False, "toasts": True, "updates": True, "recipes": [], "watch": [], "sounds": [], "win": None, "theme": "dark", "zoom": 100, "calm": False, "after": "show", "favs": ["studio", "captions", "shrink", "clips", "record", "shot", "phone", "recipes"],
     "recent": [], "store": {},
 }
 _sfile = HOME / "settings.json"
 _slock = threading.RLock()
+
+
+def _moved(v):
+    """Points saved paths inside an earlier folder at the current one."""
+    if isinstance(v, dict): return {k: _moved(x) for k, x in v.items()}
+    if isinstance(v, list): return [_moved(x) for x in v]
+    if isinstance(v, str):
+        for o in OLD:
+            if o != HOME and not o.exists() and re.match(re.escape(str(o)) + r"(?=[\\/]|$)", v.replace("/", "\\"), re.I): return str(HOME) + v[len(str(o)):]
+    return v
 
 
 def _load():
@@ -36,7 +48,7 @@ def _load():
         hk = {**s["hotkeys"], **saved.get("hotkeys", {})}
         s.update({k: v for k, v in saved.items() if k in DEFAULTS})
         s["hotkeys"] = hk
-        if HOME != OLD and (Path(s["out"]) == OLD or OLD in Path(s["out"]).parents): s["out"] = str(HOME / Path(s["out"]).relative_to(OLD))
+        for k in ("out", "watch", "sounds", "recipes", "recent", "store"): s[k] = _moved(s[k])
     except FileNotFoundError:
         pass
     except Exception:
@@ -80,6 +92,7 @@ def wait_events(since, timeout=20):
 
 # ---------------------------------------------------------------- output names
 def outdir(sub):
+    if getattr(making, "dir", None): return Path(making.dir)  # previews keep their files to themselves
     d = Path(settings["out"]) / sub
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -231,7 +244,7 @@ def probe(path):
     except ValueError:
         j = {}
     if not j.get("streams"):
-        raise UserError(f"{Path(path).name} isn't a media file Bluejay can read.")
+        raise UserError(f"{Path(path).name} isn't a media file Tanto can read.")
     v = next((s for s in j["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     a = next((s for s in j["streams"] if s["codec_type"] == "audio"), None)
     f = j["format"]
