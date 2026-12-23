@@ -626,16 +626,16 @@ def _once(kind, path, make):
         _seen[k] = make(p)
     return _seen[k]
 
-def strip(path, n=24):
+def strip(path, n=24, high=88):
     """One JPEG with n evenly spaced frames next to each other."""
-    n = max(4, min(60, int(n)))
+    n = max(4, min(60, int(n))); high = max(40, min(480, int(high) // 2 * 2))
     def make(p):
         i = probe(p); d = i["duration"] or 1
         if not i["video"]: raise UserError("There's no picture in this file.")
-        r = subprocess.run([FFMPEG, "-v", "error", *(["-skip_frame", "nokey"] if d > 20 else []), "-i", str(p), "-an", "-sn", "-vf", f"fps={n / d:.6f}:round=up,scale=-2:88,tile={n}x1:padding=0", "-frames:v", "1", "-q:v", "5", "-f", "mjpeg", "-"], capture_output=True, creationflags=NOWIN | 0x4000, timeout=90)
+        r = subprocess.run([FFMPEG, "-v", "error", *(["-skip_frame", "nokey"] if d > 20 else []), "-i", str(p), "-an", "-sn", "-vf", f"fps={n / d:.6f}:round=up,scale=-2:'min({high},ih)',tile={n}x1:padding=0", "-frames:v", "1", "-q:v", "5", "-f", "mjpeg", "-"], capture_output=True, creationflags=NOWIN | 0x4000, timeout=90)
         if not r.stdout: raise UserError("No preview for this file.")
         return r.stdout
-    return _once(f"strip{n}", path, make)
+    return _once(f"strip{n}x{high}", path, make)
 
 def peaks(path, n=600):
     """How loud each of n slices is, 0 to 1."""

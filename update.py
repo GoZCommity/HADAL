@@ -3,7 +3,7 @@ import hashlib, json, os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from core import *
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 REPO = "GoZCommity/HADAL"  # the GitHub repository releases come from
 REPO_ID = 1508091093  # stays the same if the repository is ever renamed
 ASSET = "Tanto-Setup.exe"
@@ -55,13 +55,28 @@ def watch():
             except UserError: pass
         time.sleep(43200)
 
+FFMPEG_ZIP = ("https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build-shared.zip", "d010a19b78d5eae62dca8d4c7f195acd56dae8ed6fb85f72821edd9437da2898")
 def get_ffmpeg():
-    """Installs FFmpeg with winget, then makes every module see it without a restart."""
+    """Downloads one known FFmpeg build, checks it byte for byte and unpacks it into Tanto's own folder. No restart, no admin rights."""
     def go(job):
-        job.step(.05, "Windows is downloading FFmpeg. This takes a minute or two")
-        try: r = subprocess.run(["winget", "install", "--id", "Gyan.FFmpeg", "-e", "--silent", "--accept-source-agreements", "--accept-package-agreements"], capture_output=True, creationflags=NOWIN, timeout=900)
-        except FileNotFoundError: raise UserError("Windows Package Manager isn't on this PC. Get FFmpeg from ffmpeg.org and put ffmpeg.exe and ffprobe.exe next to Tanto.exe.")
-        except subprocess.TimeoutExpired: raise UserError("That took too long. Try again.")
-        if not find_ffmpeg(): raise UserError(f"FFmpeg didn't install (code {r.returncode}). Check your connection and try again.")
+        import shutil, zipfile
+        z = job.tmp / "ffmpeg.zip"; new = job.tmp / "bin"; new.mkdir(); h = hashlib.sha256(); n = 0
+        try:
+            with urllib.request.urlopen(urllib.request.Request(FFMPEG_ZIP[0], headers={"User-Agent": "Tanto"}), timeout=30) as r, open(z, "wb") as o:
+                size = int(r.headers.get("Content-Length") or 105e6)
+                while b := r.read(1 << 18): o.write(b); h.update(b); n += len(b); job.step(min(.94, n / size), f"Downloading FFmpeg, {n / 1e6:.0f} of {size / 1e6:.0f} MB")
+        except OSError: raise UserError("The download stopped. Check your connection and try again.")
+        if h.hexdigest() != FFMPEG_ZIP[1]: raise UserError("The download didn't match the file Tanto expects, so it was thrown away. Try again later.")
+        job.step(.95, "Unpacking")
+        with zipfile.ZipFile(z) as f:
+            for m in f.namelist():
+                q = m.split("/")
+                if len(q) == 3 and q[1] == "bin" and (q[2].endswith(".dll") or q[2] in ("ffmpeg.exe", "ffprobe.exe")):
+                    with f.open(m) as a, open(new / q[2], "wb") as b: shutil.copyfileobj(a, b)
+        try: ok = subprocess.run([str(new / "ffmpeg.exe"), "-version"], capture_output=True, creationflags=NOWIN, timeout=60).returncode == 0
+        except (OSError, subprocess.TimeoutExpired): ok = False
+        if not ok: raise UserError("FFmpeg downloaded but won't start on this PC. Your antivirus may be blocking it.")
+        shutil.rmtree(OWN_FFMPEG, True); shutil.move(str(new), str(OWN_FFMPEG))
+        if not find_ffmpeg(): raise UserError("FFmpeg couldn't be set up. Try again.")
         emit("ffmpeg"); return []
-    return start_job("ffmpeg", "Install FFmpeg", go).view()
+    return start_job("ffmpeg", "Get FFmpeg", go).view()

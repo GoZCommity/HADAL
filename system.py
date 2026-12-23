@@ -297,6 +297,16 @@ def _pdf(f, pw=None):
     except UserError: raise
     except Exception: raise UserError(f"{Path(f).name} isn't a readable PDF.")
 
+_pdfium = threading.Lock()  # the PDF renderer can only do one thing at a time
+def pdf_count(path): return {"pages": len(_pdf(path).pages)}
+def pdf_thumb(path, page, w=260):
+    import io, pypdfium2 as pf
+    with _pdfium:
+        D = pf.PdfDocument(path)
+        try: p = D[int(page)]; a, b = p.get_size(); im = p.render(scale=min(6, max(80, min(1600, int(w))) / max(a, b))).to_pil().convert("RGB")
+        finally: D.close()
+    f = io.BytesIO(); im.save(f, "JPEG", quality=86); return f.getvalue()
+
 def pdf(job, op, files, o):
     from pypdf import PdfWriter
     if not files: raise UserError("Add a PDF first.")
@@ -307,6 +317,10 @@ def pdf(job, op, files, o):
         nm = st + " merged"
     elif op == "pdfpick":
         r = _pdf(f); [w.add_page(r.pages[i]) for i in pages(o.get("pages"), len(r.pages))]; nm = st + " pages"
+    elif op == "pdfpages":
+        R = [_pdf(x) for x in files]; P = o.get("order") or []; nm = st + " edited"
+        if not P: raise UserError("There are no pages left to save.")
+        for k, (a, b, turn) in enumerate(P): job.step(k / len(P)); w.add_page(R[int(a)].pages[int(b)]); turn and w.pages[-1].rotate(int(turn))
     elif op == "pdfturn":
         r = _pdf(f); pk = set(pages(o.get("pages"), len(r.pages))); nm = st + " turned"
         for i, p in enumerate(r.pages): w.add_page(p.rotate(int(o.get("turn") or 90)) if i in pk else p)
@@ -320,7 +334,10 @@ def pdf(job, op, files, o):
     elif op == "pdfimages":
         import pypdfium2 as pf
         d = outpath("Images", st + " pages", ""); D = pf.PdfDocument(f, password=o.get("password") or None); n = len(D); d.mkdir()
-        for i in pages(o.get("pages"), n): job.step(i / n); D[i].render(scale=float(o.get("dpi") or 150) / 72).to_pil().save(d / f"page {i+1:03d}.png")
+        for i in pages(o.get("pages"), n):
+            job.step(i / n)
+            with _pdfium: im = D[i].render(scale=float(o.get("dpi") or 150) / 72).to_pil()
+            im.save(d / f"page {i+1:03d}.png")
         D.close(); return [d]
     p = outpath("Documents", nm, ".pdf"); w.write(p); return [p]
 

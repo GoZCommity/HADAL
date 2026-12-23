@@ -54,13 +54,13 @@ function form(defs, change = () => 0, init = {}) {
 }
 
 /* ---------- files ---------- */
-const KIND = {video: 'mp4 mkv mov avi webm wmv flv m4v ts mpg mpeg 3gp gif', audio: 'mp3 wav flac m4a ogg opus aac wma m4r aiff', image: 'png jpg jpeg webp bmp gif tif tiff ico avif', pdf: 'pdf', subs: 'srt ass vtt', zip: 'zip rar 7z tar gz bz2 xz'};
+const KIND = {video: 'mp4 mkv mov avi webm wmv flv m4v ts mpg mpeg 3gp gif', audio: 'mp3 wav flac m4a ogg opus aac wma m4r aiff', image: 'png jpg jpeg webp bmp gif tif tiff ico avif', pdf: 'pdf', subs: 'srt ass vtt', zip: 'zip rar 7z tar gz bz2 xz'}; KIND.visual = KIND.video + ' ' + KIND.image;
 const extOf = n => (n.split('.').pop() || '').toLowerCase(), kindOf = n => { const e = extOf(n); return e === 'gif' ? 'image' : Object.keys(KIND).find(k => KIND[k].split(' ').includes(e)) || 'other' };
 const accepts = (kind, n) => !kind || kind === 'any' || (kind === 'media' ? KIND.video + ' ' + KIND.audio : kind === 'hasaudio' ? KIND.video + ' ' + KIND.audio : KIND[kind]).split(' ').includes(extOf(n));
 async function upload(list) { const r = []; for (const f of list) { const j = await (await raw('/upload?n=' + encodeURIComponent(f.name), f)).json(); if (!j.ok) throw Error(j.error); r.push(...j.data) } return r }
 async function choose(kind = 'any', multi = true) {
   const ex = kind === 'any' ? null : (kind === 'media' || kind === 'hasaudio' ? KIND.video + ' ' + KIND.audio : KIND[kind]).split(' ');
-  if (A.native) { const p = await api('pick', {multi, types: ex ? [`${kind === 'media' || kind === 'hasaudio' ? 'Media' : kind[0].toUpperCase() + kind.slice(1)} files (${ex.map(x => '*.' + x).join(';')})`, 'All files (*.*)'] : null}); return p.length ? api('fileinfo', {paths: p}) : [] }
+  if (A.native) { const p = await api('pick', {multi, types: ex ? [`${['media', 'hasaudio', 'visual'].includes(kind) ? 'Media' : kind[0].toUpperCase() + kind.slice(1)} files (${ex.map(x => '*.' + x).join(';')})`, 'All files (*.*)'] : null}); return p.length ? api('fileinfo', {paths: p}) : [] }
   return new Promise((r, j) => { const i = h('input', {type: 'file', multiple: multi, accept: ex ? ex.map(x => '.' + x).join(',') : ''}); i.onchange = () => upload(i.files).then(r, j); i.oncancel = () => r([]); i.click() });
 }
 async function chooseFolder() { if (A.native) return (await api('pick', {folder: true}))[0]; const p = prompt('Folder path'); return p || undefined }
@@ -77,11 +77,11 @@ addEventListener('paste', guard(async e => { const f = [...e.clipboardData?.file
 function preview(o, max) { const k = kindOf(o.name); if (o.dir) return null; if (k === 'image' && extOf(o.name) !== 'tif') return h('img.pv', {src: fileURL(o.path), alt: o.name, loading: 'lazy'}); if (k === 'video') return h('video.pv', {src: fileURL(o.path), controls: true, preload: 'metadata'}); if (k === 'audio') return h('audio', {src: fileURL(o.path), controls: true, preload: 'metadata'}); return null }
 function outCard(o, small) {
   const k = kindOf(o.name); return h('div.out', !small && preview(o), h('div.nm', h('b', o.name), h('small', o.dir ? 'Folder' : size(o.size))),
-    h('div.bar', btn(o.dir ? 'Open folder' : 'Open', () => api('open', {path: o.path}), '.s'), !o.dir && btn('Show in folder', () => api('reveal', {path: o.path}), '.g.s'), !o.dir && btn('Copy file', async () => { await api('copyfile', {paths: [o.path]}); toast('Copied. Paste it into Discord or a folder.') }, '.g.s'), k === 'image' && btn('Copy picture', async () => { await api('copyimage', {path: o.path}); toast('Picture copied') }, '.g.s'), !o.dir && btn('Use in…', () => fire('usein', [o]), '.g.s')))
+    h('div.bar', btn(o.dir ? 'Open folder' : 'Open', () => api('open', {path: o.path}), '.s'), !o.dir && btn('Show in folder', () => api('reveal', {path: o.path}), '.g.s'), !o.dir && btn('Copy file', async () => { await api('copyfile', {paths: [o.path]}); toast('Copied. Paste it into Discord or a folder.') }, '.g.s'), k === 'image' && btn('Copy picture', async () => { await api('copyimage', {path: o.path}); toast('Picture copied') }, '.g.s'), k === 'image' && btn('Mark up', () => fire('markup', [o]), '.g.s'), !o.dir && btn('Use in…', () => fire('usein', [o]), '.g.s')))
 }
 function jobView(j, extra) {
   if (j.status === 'running') return h('div', {style: 'margin:auto 0;display:grid;gap:18px'}, h('div.pct', Math.floor(j.progress * 100) + '%'), h('div.trk', h('i', {style: `width:${j.progress * 100}%`})), h('div.bar', h('span.note.grow', j.note || 'Working'), btn('Cancel', () => api('cancel', {id: j.id}), '.g.s')));
-  if (j.status === 'error') return h('div.err', {role: 'alert'}, j.error); if (j.status === 'cancelled') return empty('Cancelled', 'Nothing was saved.');
+  if (j.status === 'error') return h('div', {style: 'display:grid;gap:12px'}, h('div.err', {role: 'alert'}, j.error.replace(' Click Get FFmpeg on the Home page.', '')), /needs FFmpeg/.test(j.error) && h('div.pan', ffCard())); if (j.status === 'cancelled') return empty('Cancelled', 'Nothing was saved.');
   return h('div', {style: 'display:grid;gap:16px'}, extra?.(j), j.outputs.slice(0, 30).map((o, i) => outCard(o, i > 5)), j.outputs.length > 30 && h('p.note', `and ${j.outputs.length - 30} more in the same folder`));
 }
 /* what to do with a result, chosen in Settings */

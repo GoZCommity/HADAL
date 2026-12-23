@@ -43,6 +43,7 @@ Type: files; Name: "{autodesktop}\Bluejay.lnk"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Tanto models"
+Type: filesandordirs; Name: "{localappdata}\Tanto ffmpeg"
 
 [Registry]
 ; the "Open in Tanto" entry is made in the app's settings; uninstalling removes it

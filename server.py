@@ -2,7 +2,7 @@
 import http.server, inspect, json, mimetypes, os, secrets, subprocess, sys, threading, time, traceback, urllib.parse
 from pathlib import Path
 from core import *
-import auto, capture, images, media, net, prefs, studio, system, update
+import auto, capture, extras, images, media, net, prefs, studio, system, update
 
 KEY = os.environ.get("TANTO_KEY") or secrets.token_urlsafe(18)
 UI = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ui"
@@ -11,7 +11,7 @@ mimetypes.add_type("text/javascript", ".js"); mimetypes.add_type("image/svg+xml"
 
 def tool_fn(tool, files, o):
     S = system
-    table = {"dl": lambda j: net.download(j, o), "zip": lambda j: S.zip_make(j, files, o), "unzip": lambda j: S.zip_open(j, files, o), "hash": lambda j: S.hashes(j, files), "tts": lambda j: capture.speak(j, o), "speed": lambda j: net.speedtest(j, o),
+    table = {"dl": lambda j: net.download(j, o), "zip": lambda j: S.zip_make(j, files, o), "unzip": lambda j: S.zip_open(j, files, o), "hash": lambda j: S.hashes(j, files), "tts": lambda j: capture.speak(j, o), "speed": lambda j: net.speedtest(j, o), "moments": lambda j: extras.moments(j, files[0], o), "tempo": lambda j: extras.tempo(files[0]),
              "diskmap": lambda j: S.diskmap(j, o.get("dir")), "bigfiles": lambda j: S.bigfiles(j, o.get("dir"), o.get("mb"), o.get("days")), "dupes": lambda j: S.dupes(j, o.get("dir"), o.get("kb")), "empties": lambda j: S.empties(j, o.get("dir"))}
     if tool in media.OPS: return lambda j: media.OPS[tool](j, files, o)
     if tool in images.FX: return lambda j: images.run(j, tool, files, o)
@@ -86,6 +86,12 @@ def open_path(path):
     if Path(path).suffix.lower() in RISKY: return reveal(path)
     os.startfile(path); return True
 
+def picture_save(path, name):
+    """Moves a picture the page has drawn from the work folder to Images."""
+    s = Path(path).resolve()
+    if (TMP / "in").resolve() not in s.parents: raise UserError("That picture isn't Tanto's to move.")
+    p = outpath("Images", name, ".png"); __import__("shutil").move(str(s), str(p)); return start_job("markup", "Mark up", lambda _: [p]).view()
+
 def fileinfo(paths):
     r = []
     for p in paths:
@@ -124,7 +130,7 @@ API = {
     "phone": net.phone.state, "phone_start": net.phone.start, "phone_stop": net.phone.stop, "phone_share": net.phone.share, "phone_unshare": net.phone.unshare, "qr": net.qr_svg, "qr_file": lambda **o: start_job("qr", "QR code", lambda j: [net.qr_file(o)]).view(), "translate": net.translate, "ping": net.ping, "site": net.site, "dns": net.dns, "netinfo": net.netinfo, "currency": net.currency, "weather": net.weather,
     "recipe_run": lambda files, steps, name="Recipe": auto.recipe_run(files, steps, name).view(), "watches": auto.watches, "opened": auto.opened, "menu": auto.menu, "draw": auto.draw_screen, "bar": lambda **o: auto.bar(o),
     "outputs": auto.outputs, "sound_play": auto.sound_play, "sound_stop": auto.sound_stop, "sound_keys": lambda: {"bad": C.hotkeys.reload()}, "sounds_on": lambda: list(auto._play),
-    "speech": studio.have, "peaks": media.peaks, "playable": media.playable, "chrome": prefs.chrome, "autostart": prefs.autostart, "usage": prefs.usage, "settings_export": prefs.export, "settings_import": prefs.restore, "settings_reset": lambda: (prefs.reset(), {"bad": C.hotkeys.reload()})[1],
+    "picture_save": picture_save, "pdf_count": system.pdf_count, "speech": studio.have, "peaks": media.peaks, "playable": media.playable, "chrome": prefs.chrome, "autostart": prefs.autostart, "usage": prefs.usage, "settings_export": prefs.export, "settings_import": prefs.restore, "settings_reset": lambda: (prefs.reset(), {"bad": C.hotkeys.reload()})[1],
     "savetext": lambda text, name="text", ext=".txt": (lambda p: (p.write_text(text, "utf-8"), str(p))[1])(outpath("Files", name, ext)),
 }
 
@@ -186,7 +192,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send(json.dumps({"ok": True, "data": fileinfo([d / nm])}))
             a = json.loads(self.rfile.read(n) or b"{}"); name = u.path.rpartition("/")[2]
             if name == "events": s, e = wait_events(int(a.get("since", -1))); return self.send(json.dumps({"seq": s, "events": e}))
-            if name == "strip": return self.send(media.strip(a["path"], a.get("n", 24)), "image/jpeg")
+            if name == "strip": return self.send(media.strip(a["path"], a.get("n", 24), a.get("high", 88)), "image/jpeg")
+            if name == "pdfthumb": return self.send(system.pdf_thumb(a["path"], a["page"], a.get("w", 260)), "image/jpeg")
             if name == "vpreview": return self.send(studio.vpreview(a["path"], a.get("tool"), a.get("opts") or {}, a.get("at")), "image/jpeg")
             if name == "preview": return self.send(images.preview(a["path"], a["op"], a.get("opts") or {}), "image/png")
             fn = API.get(name)

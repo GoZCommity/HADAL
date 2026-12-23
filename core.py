@@ -203,9 +203,10 @@ def start_job(tool, title, fn):
 
 
 # ---------------------------------------------------------------- ffmpeg
+OWN_FFMPEG = Path(os.environ.get("LOCALAPPDATA", str(HOME))) / "Tanto ffmpeg"  # where Get FFmpeg puts it
 def _find(name):
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
-    for d in (Path(sys.executable).parent, base, Path(sys.executable).parent / "bin"):
+    for d in (Path(sys.executable).parent, base, Path(sys.executable).parent / "bin", OWN_FFMPEG):
         if (d / f"{name}.exe").exists():
             return str(d / f"{name}.exe")
     w = shutil.which(name)
@@ -230,7 +231,7 @@ def find_ffmpeg():
 
 def need_ffmpeg():
     if not FFMPEG or not FFPROBE:
-        raise UserError("This tool needs FFmpeg, a free add-on. Open Settings and click Get FFmpeg.")
+        raise UserError("This tool needs FFmpeg, a free add-on. Click Get FFmpeg on the Home page.")
 
 
 def probe(path):

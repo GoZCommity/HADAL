@@ -270,17 +270,36 @@ recorder, clips = Recorder(), ClipBuffer()
 # ================================================================ timelapse
 _lapse = {"on": False, "n": 0}
 def lapse_start(o):
+    """Encodes while it records, so an all-day timelapse needs next to no disk space and only the finished video is left."""
     if _lapse["on"]: raise UserError("A timelapse is already running.")
-    need_ffmpeg(); d = TMP / f"lapse-{int(time.time())}"; d.mkdir(); gap = max(.2, float(o.get("every") or 2)); fps = int(o.get("fps") or 30); _lapse.update(on=True, n=0, t0=time.time())
+    need_ffmpeg(); gap = max(.2, float(o.get("every") or 2)); fps = int(o.get("fps") or 30); part = TMP / f"lapse-{time.time_ns()}.mkv"; _lapse.update(on=True, n=0, t0=time.time())
+    def snap(m):
+        """One frame, or None while Windows hides the screen (locked, asleep or asking for permission)."""
+        try: g = m.grab(m.monitors[min(int(o.get("screen") or 0) + 1, len(m.monitors) - 1)]); return Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX")
+        except Exception: return None
     def run():
-        with mss.MSS() as m:
-            while _lapse["on"]:
-                t = time.time(); g = m.grab(m.monitors[min(int(o.get("screen") or 0) + 1, len(m.monitors) - 1)]); Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX").save(d / f"{_lapse['n']:06d}.jpg", quality=90); _lapse["n"] += 1
-                while _lapse["on"] and time.time() - t < gap: time.sleep(.05)
+        p = size = None
+        try:
+            with mss.MSS() as m:
+                while _lapse["on"]:
+                    t = time.time(); im = snap(m)
+                    if im:
+                        if not p:
+                            from media import X264
+                            size = im.size; p = subprocess.Popen([FFMPEG, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-framerate", str(fps), "-i", "pipe:0", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", *X264[:-2], str(part)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NOWIN | 0x4000)
+                        p.stdin.write((im if im.size == size else im.resize(size)).tobytes()); _lapse["n"] += 1
+                    while _lapse["on"] and time.time() - t < gap: time.sleep(.05)
+        except OSError: pass  # the encoder stopped, for example on a full disk: keep what it managed to write
+        finally: _lapse["on"] = False
         n = _lapse["n"]
         def fin(job):
-            from media import X264
-            out = outpath("Recordings", "Timelapse " + stamp(), ".mp4"); ff(job, ["-framerate", fps, "-i", d / "%06d.jpg", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", *X264, out], n / fps); shutil.rmtree(d, True); return [out]
+            job.step(.1, "Finishing the video")
+            if p:
+                try: p.stdin.close()
+                except OSError: pass
+                p.wait(120)
+            if not n or not part.exists(): raise UserError("The screen was hidden the whole time, so there's nothing to save.")
+            out = outpath("Recordings", "Timelapse " + stamp(), ".mp4"); ff(job, ["-i", part, "-c", "copy", "-movflags", "+faststart", out], n / fps); part.unlink(missing_ok=True); return [out]
         start_job("lapse", "Timelapse", fin); emit("rec", state=state())
     threading.Thread(target=run, daemon=True).start(); emit("rec", state=state()); return True
 def lapse_stop(): _lapse["on"] = False; return True

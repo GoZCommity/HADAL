@@ -10,6 +10,10 @@ SHAPES = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080), "4:5"
 MOVES = {"fade", "fadeblack", "dissolve", "slideleft", "slideup", "wipeleft", "circleopen", "pixelize", "zoomin", "smoothleft"}
 IMG = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".avif"}
 
+def shape(i, w, h, fill):
+    """No backdrop is needed behind something that already fills the frame, and leaving it out is far quicker."""
+    return "crop" if i.get("w") and i.get("h") and abs(i["w"] / i["h"] / (w / h) - 1) < .012 else fill
+
 def fit(w, h, fill, tag):
     """Scales anything into w x h; the empty space is blurred, cropped away or black."""
     if fill == "crop": return f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
@@ -39,7 +43,7 @@ def studio(job, files, o):
     for k, (f, i, still, a, b, sp, d, vol) in enumerate(segs):
         job.step(note=f"Clip {k + 1} of {len(segs)}")
         src = ["-loop", 1, "-framerate", fps, "-t", d + 1, "-i", f] if still else ["-ss", a, "-t", b - a, "-i", f]
-        g = f"[0:v:0]setpts=(PTS-STARTPTS)/{sp},{fit(w, h, o.get('fill') or 'blur', 'f')},setsar=1,fps={fps},tpad=stop_mode=clone:stop_duration=2,format=yuv420p[v];"
+        g = f"[0:v:0]setpts=(PTS-STARTPTS)/{sp},{fit(w, h, shape(i, w, h, o.get('fill') or 'blur'), 'f')},setsar=1,fps={fps},tpad=stop_mode=clone:stop_duration=2,format=yuv420p[v];"
         g += (f"[0:a:0]asetpts=PTS-STARTPTS,{atempo(sp)},volume={vol},aresample=48000,aformat=channel_layouts=stereo,apad[a]" if i["audio"] and vol > 0 else "anullsrc=r=48000:cl=stereo[a]")
         ff(job, [*src, "-filter_complex", g, "-map", "[v]", "-map", "[a]", "-t", f"{d:.5f}", "-c:v", "libx264", "-preset", "ultrafast", "-crf", 12, "-c:a", "pcm_s16le", job.tmp / f"s{k}.mkv"], d, .6 * done / total, .6 * (done + d) / total); done += d
     job.step(note="Putting it together"); D = [x[6] for x in segs]; n = len(segs); mv = o.get("move") if o.get("move") in MOVES else None
@@ -130,7 +134,10 @@ class Quiet(Job):
     def step(s, p=None, note=None):
         if s.cancelled.is_set(): raise Cancelled()
 _pv, _snips, _plock = [None], {}, threading.Lock()
-def grab(args): return subprocess.run([FFMPEG, "-v", "error", *map(str, args), "-frames:v", "1", "-vf", "scale='min(1600,iw)':-2", "-q:v", "3", "-f", "mjpeg", "-"], capture_output=True, creationflags=NOWIN, timeout=30).stdout
+def grab(args):
+    b = subprocess.run([FFMPEG, "-v", "error", *map(str, args), "-frames:v", "1", "-vf", "scale='min(1600,iw)':-2", "-q:v", "3", "-f", "mjpeg", "-"], capture_output=True, creationflags=NOWIN, timeout=30).stdout
+    if not b: raise UserError("No preview for this moment.")
+    return b
 def vpreview(path, tool, opts, at=None):
     i = probe(path); need = media.need(i, "video", path); d = i["duration"] or 0; t = min(d / 3 if at is None else float(at), max(0, d - .2)); key = (path, os.path.getmtime(path), round(t, 2))
     with _plock:

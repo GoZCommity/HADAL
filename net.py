@@ -51,10 +51,11 @@ def lan_ip():
     except OSError: return "127.0.0.1"
     finally: s.close()
 
-PHONE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Tanto</title><style>*{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif}body{background:#000;color:#fff;min-height:100dvh;padding:20px 16px;display:flex;flex-direction:column;gap:14px}h1{font-size:28px;letter-spacing:-.02em}button,.b{display:block;width:100%;padding:18px;border:0;border-radius:6px;background:#1f4bff;color:#fff;font-size:17px;font-weight:600;text-align:center}.w{background:#fff;color:#000}.g{background:#0b1430}textarea{width:100%;height:84px;border-radius:6px;border:1px solid #28407f;background:#050b1c;color:#fff;font-size:16px;padding:12px}a{color:#9dbbff;display:block;padding:14px 0;border-bottom:1px solid #14204a;text-decoration:none;word-break:break-all}#p{height:6px;background:#0b1430;border-radius:3px;overflow:hidden}#p i{display:block;height:100%;width:0;background:#fff}#t{flex:1;min-height:52dvh;border-radius:10px;background:#050b1c;border:1px solid #28407f;touch-action:none;display:grid;place-items:center;color:#7f9be0}.r{display:grid;grid-template-columns:1fr 1fr;gap:10px}</style>__BODY__"""
-SHARE = """<h1>Send to PC</h1><input type=file id=f multiple hidden><button onclick=f.click()>Choose files</button><div id=p><i></i></div><p id=s></p><textarea id=x placeholder="Type or paste text"></textarea><div class=r><button class=w onclick=st()>Send text</button><button class=g onclick=gt()>Get PC clipboard</button></div><h1>From PC</h1><div id=l></div><script>const K=location.pathname.split('/')[1],$=i=>document.getElementById(i),U=p=>'/'+K+p;f.onchange=async()=>{for(const q of f.files)await new Promise(r=>{const h=new XMLHttpRequest;h.open('POST',U('/up?n='+encodeURIComponent(q.name)));h.upload.onprogress=e=>{p.firstChild.style.width=e.loaded/e.total*100+'%';s.textContent='Sending '+q.name};h.onloadend=()=>{s.textContent=h.status==200?'Sent '+q.name:'Failed: '+q.name;r()};h.send(q)});f.value=''};async function st(){const r=await fetch(U('/text'),{method:'POST',body:x.value});s.textContent=r.ok?'Text is on the PC clipboard':'Failed'}async function gt(){x.value=await(await fetch(U('/clip'))).text()}async function li(){try{const j=await(await fetch(U('/list'))).json();l.replaceChildren(...(j.length?j.map((n,i)=>{const a=document.createElement('a');a.href=U('/get/'+i);a.textContent=n;a.download=n;return a}):[document.createTextNode('Nothing shared yet.')]))}catch{}}li();setInterval(li,3000)</script>"""
-PAD = """<h1>Touchpad</h1><div id=t>Drag to move, tap to click, two fingers to scroll</div><div class=r><button onclick="z('c',1)">Left</button><button class=g onclick="z('c',2)">Right</button></div><div class=r><button class=g onclick="z('k','VOLDOWN')">Volume −</button><button class=g onclick="z('k','VOLUP')">Volume +</button><button class=g onclick="z('k','PREV')">Previous</button><button class=w onclick="z('k','PLAY')">Play / pause</button></div><textarea id=x placeholder="Type here, then send to PC"></textarea><button class=w onclick="z('t',x.value);x.value=''">Type it</button><script>const K=location.pathname.split('/')[1];let dx=0,dy=0,sc=0,L,n=0,mv=0,T=0,busy=0;const z=(a,b,c)=>fetch('/'+K+'/in',{method:'POST',body:JSON.stringify([a,b,c])});t.ontouchstart=e=>{L=[...e.touches].map(q=>[q.clientX,q.clientY]);n=Math.max(n,e.touches.length);if(e.touches.length==1){mv=0;T=Date.now();n=1}};t.ontouchmove=e=>{e.preventDefault();const q=e.touches[0],x=q.clientX-L[0][0],y=q.clientY-L[0][1];L=[...e.touches].map(q=>[q.clientX,q.clientY]);mv+=Math.abs(x)+Math.abs(y);if(e.touches.length>1)sc+=y;else{const g=1.4+Math.min(2,Math.hypot(x,y)/12);dx+=x*g;dy+=y*g}};t.ontouchend=e=>{if(!e.touches.length&&mv<8&&Date.now()-T<350)z('c',n>1?2:1)};setInterval(async()=>{if(busy)return;busy=1;try{if(Math.abs(dx)+Math.abs(dy)>=1){const a=Math.round(dx),b=Math.round(dy);dx-=a;dy-=b;await z('m',a,b)}if(Math.abs(sc)>=2){const s=sc;sc=0;await z('s',Math.round(s*4))}}catch{}busy=0},16)</script>"""
-SPK = """<h1>Phone speaker</h1><p id=s>Tap play to hear your PC here.</p><button id=b onclick=go()>Play</button><p style="color:#7f9be0">Expect a delay of a second or two. If it drifts, stop and play again.</p><script>const K=location.pathname.split('/')[1],$=i=>document.getElementById(i);let a;function go(){if(a){a.pause();a.removeAttribute('src');a.load();a=null;$('b').textContent='Play';$('s').textContent='Stopped.';return}a=new Audio('/'+K+'/audio?'+Date.now());$('b').textContent='Stop';$('s').textContent='Connecting';a.onplaying=()=>$('s').textContent='Playing your PC’s sound.';a.onerror=()=>{if(a){a=null;$('b').textContent='Play';$('s').textContent='The connection dropped. Tap play to try again.'}};a.play().catch(()=>{})}</script>"""
+PHONE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><meta name=theme-color content="#04060d"><title>Tanto</title><style>*{box-sizing:border-box;margin:0;font-family:system-ui,sans-serif;-webkit-tap-highlight-color:transparent}body{background:#04060d;color:#f4f7ff;min-height:100dvh;padding:18px 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;line-height:1.45}header{display:flex;align-items:center;gap:11px;padding-bottom:4px}header svg{width:28px;height:28px;flex:none}h1{font-size:21px;font-weight:750;letter-spacing:-.01em;line-height:1.2}h2{font-size:16px;font-weight:700;margin-top:12px}button,.b{display:block;width:100%;padding:16px 10px;border:0;border-radius:13px;background:#1f4bff;color:#fff;font-size:16px;font-weight:650;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}button:active{background:#1638c9}.w{background:#f4f7ff;color:#04060d}.w:active{background:#c9d5ff}.g{background:#121932}.g:active{background:#1b2549}textarea{width:100%;height:92px;border-radius:13px;border:1px solid #2a386c;background:#090d1a;color:#fff;font-size:16px;padding:13px 14px;resize:none}textarea:focus{outline:2px solid #1f4bff;outline-offset:-1px}textarea::placeholder{color:#7583b3}a{color:#f4f7ff;display:block;padding:15px 16px;text-decoration:none;word-break:break-word;font-weight:600}a+a{border-top:1px solid #161e3b}a:active{background:#121932}#l{border-radius:13px;background:#090d1a;border:1px solid #161e3b;overflow:hidden}#l:not(:has(a)){padding:15px 16px;color:#9da9cf}#p{height:7px;background:#121932;border-radius:9px;overflow:hidden}#p i{display:block;height:100%;width:0;background:#1f4bff;transition:width .15s}#s:empty{display:none}#s,.n{color:#9da9cf;font-size:15px}#t{flex:1;min-height:44dvh;border-radius:18px;background:#090d1a;border:1px solid #2a386c;touch-action:none;display:grid;place-items:center;color:#7583b3;text-align:center;padding:20px;user-select:none;-webkit-user-select:none}#t.on{border-color:#1f4bff}.r{display:grid;grid-template-columns:1fr 1fr;gap:10px}.r3{grid-template-columns:1fr 1fr 1fr}.r3 button{padding:14px 6px;font-size:15px}.say{display:grid;grid-template-columns:1fr auto;gap:10px}.say textarea{height:52px}.say button{width:auto;padding:0 20px}</style>__BODY__"""
+HEAD = lambda t: f'<header><svg viewBox="8 8 84 84"><path fill="#fff" d="M10 12L90 12L64 38L10 38Z"/><path fill="#1f4bff" d="M36 46L56 46L56 68L36 88Z"/><path fill="#7d9bff" d="M60 46L64 42L64 60L60 64Z"/></svg><h1>{t}</h1></header>'
+SHARE = HEAD("Send to your PC") + """<input type=file id=f multiple hidden><button onclick=f.click()>Choose files</button><div id=p><i></i></div><p id=s></p><textarea id=x placeholder="Type or paste text"></textarea><div class=r><button class=g onclick=st()>Send text</button><button class=g onclick=gt()>Get PC clipboard</button></div><h2>From your PC</h2><div id=l></div><script>const K=location.pathname.split('/')[1],$=i=>document.getElementById(i),U=p=>'/'+K+p;f.onchange=async()=>{for(const q of f.files)await new Promise(r=>{const h=new XMLHttpRequest;h.open('POST',U('/up?n='+encodeURIComponent(q.name)));h.upload.onprogress=e=>{p.firstChild.style.width=e.loaded/e.total*100+'%';s.textContent='Sending '+q.name};h.onloadend=()=>{s.textContent=h.status==200?'Sent '+q.name:'Failed: '+q.name;r()};h.send(q)});f.value=''};async function st(){const r=await fetch(U('/text'),{method:'POST',body:x.value});s.textContent=r.ok?'Text is on the PC clipboard':'Failed'}async function gt(){x.value=await(await fetch(U('/clip'))).text()}async function li(){try{const j=await(await fetch(U('/list'))).json();l.replaceChildren(...(j.length?j.map((n,i)=>{const a=document.createElement('a');a.href=U('/get/'+i);a.textContent=n;a.download=n;return a}):[document.createTextNode('Nothing shared yet.')]))}catch{}}li();setInterval(li,3000)</script>"""
+PAD = HEAD("Touchpad") + """<div id=t>Drag to move, tap to click, two fingers to scroll.<br>Hold Left while you drag to pull things around.</div><div class=r><button id=lb>Left</button><button class=g onclick="z('c',2)">Right</button></div><div class="r r3"><button class=g onclick="z('k','PREV')">Previous</button><button class=g onclick="z('k','PLAY')">Play</button><button class=g onclick="z('k','NEXT')">Next</button><button class=g onclick="z('k','VOLDOWN')">Quieter</button><button class=g onclick="z('k','MUTE')">Mute</button><button class=g onclick="z('k','VOLUP')">Louder</button></div><div class=say><textarea id=x placeholder="Type on your PC"></textarea><button onclick="x.value&&z('t',x.value);x.value=''">Type</button></div><script>const K=location.pathname.split('/')[1];let dx=0,dy=0,sc=0,L,n=0,mv=0,T=0,busy=0;const z=(a,b,c)=>fetch('/'+K+'/in',{method:'POST',body:JSON.stringify([a,b,c])});let q=Promise.resolve();const held=k=>{q=q.then(()=>z(k,1)).catch(()=>{})};lb.onpointerdown=e=>{lb.setPointerCapture(e.pointerId);held('d')};lb.onpointerup=lb.onpointercancel=()=>held('u');addEventListener('pagehide',()=>navigator.sendBeacon('/'+K+'/in','["u",1]'));t.ontouchstart=e=>{t.className='on';L=[...e.touches].map(q=>[q.clientX,q.clientY]);n=Math.max(n,e.touches.length);if(e.touches.length==1){mv=0;T=Date.now();n=1}};t.ontouchmove=e=>{e.preventDefault();const q=e.touches[0],x=q.clientX-L[0][0],y=q.clientY-L[0][1];L=[...e.touches].map(q=>[q.clientX,q.clientY]);mv+=Math.abs(x)+Math.abs(y);if(e.touches.length>1)sc+=y;else{const g=1.4+Math.min(2,Math.hypot(x,y)/12);dx+=x*g;dy+=y*g}};t.ontouchend=e=>{if(!e.touches.length)t.className='';if(!e.touches.length&&mv<8&&Date.now()-T<350)z('c',n>1?2:1)};setInterval(async()=>{if(busy)return;busy=1;try{if(Math.abs(dx)+Math.abs(dy)>=1){const a=Math.round(dx),b=Math.round(dy);dx-=a;dy-=b;await z('m',a,b)}if(Math.abs(sc)>=2){const s=sc;sc=0;await z('s',Math.round(s*4))}}catch{}busy=0},16)</script>"""
+SPK = HEAD("Phone speaker") + """<p id=s>Tap play to hear your PC here.</p><button id=b onclick=go()>Play</button><p class=n>Expect a delay of a second or two. If it drifts, stop and play again.</p><script>const K=location.pathname.split('/')[1],$=i=>document.getElementById(i);let a;function go(){if(a){a.pause();a.removeAttribute('src');a.load();a=null;$('b').textContent='Play';$('s').textContent='Stopped.';return}a=new Audio('/'+K+'/audio?'+Date.now());$('b').textContent='Stop';$('s').textContent='Connecting';a.onplaying=()=>$('s').textContent='Playing your PC’s sound.';a.onerror=()=>{if(a){a=null;$('b').textContent='Play';$('s').textContent='The connection dropped. Tap play to try again.'}};a.play().catch(()=>{})}</script>"""
 SCR = """<style>body{padding:0;gap:0}#v{width:100%;flex:1;min-height:0;object-fit:contain;background:#000}.r{padding:10px;grid-template-columns:1fr 1fr 1fr}body{height:100dvh}</style><img id=v alt="PC screen"><div class=r><button class=g onclick="m=m%__N__+1">Next screen</button><button class=g onclick="w=w>1300?960:1920;this.textContent=w>1300?'Smoother':'Sharper'">Sharper</button><button onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()">Full screen</button></div><script>const K=location.pathname.split('/')[1],v=document.getElementById('v');let m=1,w=960,u;(async()=>{for(;;){try{if(document.hidden)throw 0;const r=await fetch('/'+K+'/frame?m='+m+'&w='+w);if(!r.ok)throw 0;const n=URL.createObjectURL(await r.blob());v.src=n;await v.decode().catch(()=>{});u&&URL.revokeObjectURL(u);u=n;await new Promise(r=>setTimeout(r,25))}catch{await new Promise(r=>setTimeout(r,700))}}})()</script>"""
 KEYS = {"VOLUP": 0xAF, "VOLDOWN": 0xAE, "PLAY": 0xB3, "NEXT": 0xB0, "PREV": 0xB1, "MUTE": 0xAD}
 
@@ -63,11 +64,18 @@ def screens():
     return len(c.monitors()) - 1
 
 class Phone:
-    def __init__(self): self.srv = {}; self.files = []
+    def __init__(self): self.srv = {}; self.files = []; self.held = None
     def state(self): return {m: {"url": s["url"]} for m, s in self.srv.items()} | {"files": [str(f) for f in self.files]}
     def share(self, paths): self.files += [Path(p) for p in paths if Path(p).is_file() and Path(p) not in self.files]; return self.state()
     def unshare(self): self.files.clear(); return self.state()
+    def hold(self, down):
+        """The left button, pressed until the phone lets go. If the phone vanishes it is let go after 20 seconds."""
+        import capture as c
+        if self.held: self.held.cancel()
+        if down: c.mouse(2); self.held = threading.Timer(20, self.hold, (False,)); self.held.daemon = True; self.held.start()
+        elif self.held: self.held = None; c.mouse(4)
     def stop(self, m):
+        if m == "pad" and self.held: self.hold(False)
         s = self.srv.pop(m, None)
         if s: s["h"].shutdown(); s["h"].server_close()
         return self.state()
@@ -131,6 +139,8 @@ class Phone:
                     try:
                         a, x, y = (json.loads(b) + [None, None])[:3]
                         if a == "m": c.mouse(1, x, y)
+                        elif a == "d": me.hold(True)
+                        elif a == "u": me.hold(False)
                         elif a == "c": f = {1: (2, 4), 2: (8, 16)}[x]; c.mouse(f[0]); c.mouse(f[1])
                         elif a == "s": c.mouse(0x800, data=max(-600, min(600, x)))
                         elif a == "k": c.key(KEYS[x]); c.key(KEYS[x], True)
@@ -202,33 +212,40 @@ def netinfo(public=False):
     if public: t = dict(l.split("=", 1) for l in get("https://www.cloudflare.com/cdn-cgi/trace").read().decode().splitlines() if "=" in l); o["public"] = {"ip": t.get("ip"), "country": t.get("loc"), "edge": t.get("colo")}
     return o
 
+SPEED = "speed.cloudflare.com"
 def speedtest(job, o):
-    ps = []
-    for _ in range(6): t = time.perf_counter(); get("https://speed.cloudflare.com/__down?bytes=0").read(); ps.append((time.perf_counter() - t) * 1000); job.step(.05, "Checking latency")
-    res = {"ping": round(min(ps)), "jitter": round(sum(abs(a - b) for a, b in zip(ps, ps[1:])) / 5, 1)}; T = 7
-    def phase(fn, lo, key):
-        n = [0]; stop = time.perf_counter() + T; L = threading.Lock(); err = []
+    """Six connections each way for seven seconds. The first second and a half, while they get going, doesn't count."""
+    link = lambda t=15: http.client.HTTPSConnection(SPEED, timeout=t)
+    try:  # a bare connection is one trip there and back; a web request would add the server's own thinking time
+        at = socket.getaddrinfo(SPEED, 443, type=socket.SOCK_STREAM)[0]; ps = []
+        for i in range(14):
+            c = socket.socket(at[0], socket.SOCK_STREAM); c.settimeout(5); t = time.perf_counter(); c.connect(at[4]); ps.append((time.perf_counter() - t) * 1000); c.close(); job.step(.005 * i, "Checking latency"); time.sleep(.05)
+    except OSError: raise UserError("Couldn't reach the speed server. Check your connection.")
+    mid = sorted(ps)[len(ps) // 2]; gaps = sorted(abs(a - b) for a, b in zip(ps, ps[1:])); res = {"ping": round(mid), "jitter": round(sum(gaps[:-2]) / len(gaps[:-2]), 1)}; T = 7; blob = os.urandom(1 << 16)
+    def dl(add, going):
+        c = link(); c.request("GET", "/__down?bytes=50000000", headers=UA); r = c.getresponse()
+        if r.status != 200: raise OSError(r.status)
+        while going() and (b := r.read(1 << 16)): add(len(b))
+        c.close()
+    def ul(add, going):
+        c = link(); n = 25_000_000; c.putrequest("POST", "/__up"); [c.putheader(k, v) for k, v in {**UA, "Content-Type": "application/octet-stream", "Content-Length": str(n)}.items()]; c.endheaders()
+        while n > 0 and going(): c.send(blob[:n]); add(min(n, len(blob))); n -= len(blob)
+        if n <= 0: c.getresponse().read()
+        c.close()
+    def phase(fn, lo, key, name):
+        n = [0]; L = threading.Lock(); t0 = time.perf_counter(); stop = t0 + T; going = lambda: time.perf_counter() < stop and not job.cancelled.is_set(); marks = [(t0, 0)]
+        def add(x):
+            with L: n[0] += x
         def w():
-            while time.perf_counter() < stop and not job.cancelled.is_set():
-                try: fn(n, L, stop)
-                except Exception as e: err.append(e); time.sleep(.3)
-        th = [threading.Thread(target=w, daemon=True) for _ in range(6)]; [t.start() for t in th]; t0 = t1 = time.perf_counter(); b0 = b1 = 0; base = None
-        while (now := time.perf_counter()) < stop:
-            time.sleep(.2); e = now - t0
-            if e > 1.5 and base is None: base = (now, n[0])
-            if now > t1 + .5: res["live"] = round((n[0] - b1) * 8 / (now - t1) / 1e6, 1); b1, t1 = n[0], now; job.data = {**res, "phase": key}
-            job.step(lo + .45 * e / T, "Downloading" if key == "down" else "Uploading")
+            while going():
+                try: fn(add, going)
+                except (OSError, http.client.HTTPException): time.sleep(.3)
+        for _ in range(6): threading.Thread(target=w, daemon=True).start()
+        while going():
+            time.sleep(.2); now = time.perf_counter(); marks.append((now, n[0])); a = marks[max(0, len(marks) - 6)]; res["live"] = round((n[0] - a[1]) * 8 / (now - a[0]) / 1e6, 1); job.data = {**res, "phase": key}; job.step(lo + .46 * (now - t0) / T, name)
         if not n[0]: raise UserError("Couldn't reach the speed server.")
-        b = base or (t0, 0); res[key] = round((n[0] - b[1]) * 8 / (time.perf_counter() - b[0]) / 1e6, 1)
-    def dl(n, L, stop):
-        with get("https://speed.cloudflare.com/__down?bytes=25000000") as r:
-            while time.perf_counter() < stop and (b := r.read(65536)):
-                with L: n[0] += len(b)
-    blob = os.urandom(1_000_000)
-    def ul(n, L, stop):
-        get("https://speed.cloudflare.com/__up", data=blob, timeout=15).read()
-        with L: n[0] += len(blob)
-    phase(dl, .08, "down"); phase(ul, .54, "up"); res.pop("live", None); return res
+        a = next((m for m in marks if m[0] - t0 >= 1.5), marks[0]); z = marks[-1]; res[key] = round((z[1] - a[1]) * 8 / (z[0] - a[0]) / 1e6, 1)
+    phase(dl, .07, "down", "Downloading"); phase(ul, .54, "up", "Uploading"); res.pop("live", None); return res
 
 def currency(): j = getj("https://api.frankfurter.dev/v1/latest?base=USD"); return {"date": j["date"], "rates": {"USD": 1, **j["rates"]}}
 def weather(place):
