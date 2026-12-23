@@ -198,8 +198,10 @@ def _find(name):
     w = shutil.which(name)
     if w:
         return w
-    link = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links" / f"{name}.exe"
-    return str(link) if link.exists() else None
+    winget = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet"
+    if os.path.exists(link := winget / "Links" / f"{name}.exe"): return str(link)
+    # Windows can refuse to follow that link (error 448), so look at the real files too
+    return next((str(p) for p in winget.glob(f"Packages/*FFmpeg*/*/bin/{name}.exe")), None)
 
 
 FFMPEG, FFPROBE = _find("ffmpeg"), _find("ffprobe")

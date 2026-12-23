@@ -3,7 +3,7 @@ import hashlib, json, os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from core import *
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 REPO = "GoZCommity/HADAL"  # the GitHub repository releases come from
 REPO_ID = 1508091093  # stays the same if the repository is ever renamed
 ASSET = "Bluejay-Setup.exe"

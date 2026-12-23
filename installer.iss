@@ -51,8 +51,9 @@ Name: "{autodesktop}\Bluejay"; Filename: "{app}\Bluejay.exe"; AppUserModelID: "b
 Name: "{autodesktop}\Bluejay"; Filename: "{app}\Bluejay.exe"; AppUserModelID: "bluejay.toolbox"; Check: HadOldIcon
 
 [Run]
-Filename: "{app}\Bluejay.exe"; Description: "Open Bluejay"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Bluejay.exe"; Flags: nowait; Check: Relaunch
+; Opened through Explorer: Windows stops anything Setup starts itself from following links, and winget installs FFmpeg as a link.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\Bluejay.exe"""; Description: "Open Bluejay"; Flags: nowait postinstall skipifsilent
+Filename: "{win}\explorer.exe"; Parameters: """{app}\Bluejay.exe"""; Flags: nowait; Check: Relaunch
 
 [Code]
 var OldIcon: Boolean;
