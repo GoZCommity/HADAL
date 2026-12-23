@@ -30,6 +30,7 @@ def run(out):
         for f in ("", "app.css", "core.js", "text.js", "tools.js", "live.js", "play.js", "shell.js", "icon.png"):
             r = urllib.request.urlopen(base + f + ("" if f else "?k=" + key), timeout=5); n += len(r.read())
         return n
+    check("version", lambda: server.update.VERSION)
     check("interface", ui)
     check("ffmpeg", lambda: core.FFMPEG or False)
     check("read text", lambda: "HADAL" in C.ocr(im) or False)

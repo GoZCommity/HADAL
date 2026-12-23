@@ -3,7 +3,7 @@ import hashlib, json, os, re, subprocess, sys, threading, time, urllib.request
 from pathlib import Path
 from core import *
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 REPO = "GoZCommity/HADAL"  # the GitHub repository releases come from
 ASSET = "HADAL-Setup.exe"
 state = {"version": VERSION, "latest": None, "notes": "", "page": f"https://github.com/{REPO}/releases/latest", "checked": 0, "can": False}
