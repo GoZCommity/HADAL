@@ -12,8 +12,18 @@ ACODEC = {"mp3": ["-c:a", "libmp3lame", "-q:a", "2"], "wav": ["-c:a", "pcm_s16le
           "m4a": ["-c:a", "aac", "-b:a", "224k"], "ogg": ["-c:a", "libvorbis", "-q:a", "6"], "opus": ["-c:a", "libopus", "-b:a", "160k", "-ar", "48000"]}
 
 
-def op(name, each=True):
-    """Register an op. With each=True the op handles one file and batches come free."""
+MOVIES = {".mp4", ".mkv", ".mov", ".m4v", ".avi", ".webm", ".wmv", ".flv", ".ts", ".mpg", ".mpeg", ".3gp"}
+
+
+def with_picture(p, src, snd):
+    """Puts treated sound back under the video it came from, without touching the picture."""
+    out = outpath("Video", Path(snd).stem, ".mp4" if Path(src).suffix.lower() in (".mp4", ".mov", ".m4v") else ".mkv")
+    p.ff(["-i", src, "-i", snd, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", *AAC, "-t", f"{probe(src)['duration']:.3f}", *(["-movflags", "+faststart"] if out.suffix == ".mp4" else []), out], probe(src)["duration"], .9, 1)
+    Path(snd).unlink(missing_ok=True); return out
+
+
+def op(name, each=True, pic=False):
+    """Register an op. With each=True the op handles one file and batches come free. pic: a sound op that can keep a video's picture."""
     def deco(fn):
         def many(job, files, o):
             if not files:
@@ -21,7 +31,8 @@ def op(name, each=True):
             out, n = [], len(files)
             for i, f in enumerate(files):
                 job.step(note=Path(f).name if n > 1 else "")
-                r = fn(Part(job, i / n, (i + 1) / n), f, o)
+                part = Part(job, i / n, (i + 1) / n); r = fn(part, f, o)
+                if pic and o.get("keepvid", True) and Path(f).suffix.lower() in MOVIES and probe(f)["video"]: r = with_picture(part, f, r)
                 out += r if isinstance(r, list) else [r]
             return out
         OPS[name] = many if each else fn
@@ -487,16 +498,16 @@ def ajoin(job, files, o):
     out = outpath("Audio", Path(files[0]).stem + " joined", ".mp3")
     ff(job, [*a, "-filter_complex", g, "-map", "[o]", *ACODEC["mp3"], out], sum(i["duration"] for i in inf)); return [out]
 
-@op("avolume")
+@op("avolume", pic=True)
 def avolume(p, src, o): return audio(p, src, " volume", f"volume={float(o.get('db') or 0)}dB" + (",alimiter=limit=0.97" if o.get("limit", True) else ""))
 
-@op("loudness")
+@op("loudness", pic=True)
 def loudness(p, src, o): return audio(p, src, " levelled", f"loudnorm=I={float(o.get('lufs') or -14)}:TP=-1:LRA=11,aresample=48000")
 
-@op("anoise")
+@op("anoise", pic=True)
 def anoise(p, src, o): return audio(p, src, " clean", f"highpass=f=70,afftdn=nr={float(o.get('amount') or 18)}:nf=-35:tn=1")
 
-@op("eq")
+@op("eq", pic=True)
 def eq(p, src, o):
     g = lambda k: float(o.get(k) or 0)
     return audio(p, src, " eq", f"bass=g={g('bass')}:f=100,equalizer=f=1000:t=q:w=1:g={g('mid')},treble=g={g('treble')}:f=6000,alimiter=limit=0.97")
@@ -505,7 +516,7 @@ def eq(p, src, o):
 def aspeed(p, src, o):
     x = float(o.get("speed") or 1.25); return audio(p, src, f" {x:g}x", atempo(x), dur=probe(src)["duration"] / x)
 
-@op("pitch")
+@op("pitch", pic=True)
 def pitch(p, src, o):
     n = float(o.get("semi") or 0); return audio(p, src, f" pitch {n:+g}", f"rubberband=pitch={2**(n/12):.6f}")
 
@@ -518,7 +529,7 @@ def slowed(p, src, o):
     x = float(o.get("speed") or .85); w = float(o.get("reverb") or 40) / 100
     return audio(p, src, " slowed + reverb", f"aresample=48000,asetrate={48000*x:.0f},aresample=48000,aecho=0.9:0.85:60|97|151|233:{.42*w+.05:.2f}|{.35*w+.03:.2f}|{.28*w+.02:.2f}|{.2*w+.01:.2f},alimiter=limit=0.97", dur=probe(src)["duration"] / x)
 
-@op("afade")
+@op("afade", pic=True)
 def afade(p, src, o):
     d = probe(src)["duration"]; a, b = float(o.get("fin") or 0), float(o.get("fout") or 0); f = []
     if a: f.append(f"afade=t=in:d={a}")
@@ -531,7 +542,7 @@ def desilence(p, src, o):
     t, k = float(o.get("level") or -40), float(o.get("keep") or .25)
     return audio(p, src, " tight", f"silenceremove=start_periods=1:start_threshold={t}dB:stop_periods=-1:stop_duration={k+.1}:stop_silence={k}:stop_threshold={t}dB")
 
-@op("channels")
+@op("channels", pic=True)
 def channels(p, src, o):
     m = {"mono": "pan=mono|c0=.5*c0+.5*c1", "left": "pan=stereo|c0=c0|c1=c0", "right": "pan=stereo|c0=c1|c1=c1", "swap": "pan=stereo|c0=c1|c1=c0"}[o.get("mode") or "mono"]
     return audio(p, src, " " + (o.get("mode") or "mono"), "aformat=channel_layouts=stereo," + m)
@@ -541,10 +552,10 @@ def a_reverse(p, src, o):
     if probe(src)["duration"] > 1800: raise UserError("Reversing works on audio up to 30 minutes.")
     return audio(p, src, " reversed", "areverse")
 
-@op("eightd")
+@op("eightd", pic=True)
 def eightd(p, src, o): return audio(p, src, " 8D", f"aformat=channel_layouts=stereo,apulsator=hz={float(o.get('hz') or .1)}:amount=0.95,aecho=0.9:0.9:40:0.15")
 
-@op("karaoke")
+@op("karaoke", pic=True)
 def karaoke(p, src, o):
     if (probe(src).get("ch") or 0) < 2: raise UserError("This needs a stereo song: it cancels whatever is in the centre.")
     return audio(p, src, " karaoke", "asplit[a][b];[a]lowpass=f=140[l];[b]pan=stereo|c0=c0-c1|c1=c1-c0,highpass=f=140[h];[l][h]amix=inputs=2:normalize=0,alimiter=limit=0.97")
@@ -552,7 +563,7 @@ def karaoke(p, src, o):
 VOICES = {"chipmunk": "rubberband=pitch=1.6", "deep": "rubberband=pitch=0.68", "robot": "afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75",
           "radio": "highpass=f=400,lowpass=f=3000,acrusher=bits=8:mix=0.35,volume=1.6", "phone": "highpass=f=300,lowpass=f=3400,volume=1.8", "cave": "aecho=0.8:0.88:180|360|540:0.5|0.3|0.2",
           "alien": "rubberband=pitch=1.25,vibrato=f=9:d=0.7", "monster": "rubberband=pitch=0.55,bass=g=8,aecho=0.8:0.8:30:0.4", "underwater": "lowpass=f=600,vibrato=f=3:d=0.4,volume=1.8", "whisper": "afftfilt=real='hypot(re,im)*cos((random(0)*2-1)*2*3.14)':imag='hypot(re,im)*sin((random(1)*2-1)*2*3.14)':win_size=128:overlap=0.8"}
-@op("voicefx")
+@op("voicefx", pic=True)
 def voicefx(p, src, o): return audio(p, src, " " + (o.get("voice") or "deep"), "aresample=48000," + VOICES[o.get("voice") or "deep"] + ",alimiter=limit=0.97")
 
 @op("waveform")

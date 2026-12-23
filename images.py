@@ -31,7 +31,7 @@ def load(path):
     try:
         im = Image.open(path); im.load()
     except FileNotFoundError: raise UserError(f"File not found: {Path(path).name}")
-    except Exception: raise UserError(f"{Path(path).name} isn't a picture HADAL can read.")
+    except Exception: raise UserError(f"{Path(path).name} isn't a picture Bluejay can read.")
     im = ImageOps.exif_transpose(im)
     return im.convert("RGBA") if im.mode in ("RGBA", "LA", "P", "PA") else im.convert("RGB")
 
@@ -122,9 +122,9 @@ def duo(r, a, b):
 
 @fx("ifilter")
 def _fi(im, o, s):
-    k, amt = o.get("look") or "hadal", num(o, "amount", 100) / 100
+    k, amt = o.get("look") or "bluejay", num(o, "amount", 100) / 100
     def f(r):
-        if k == "hadal":
+        if k == "bluejay":
             g = np.asarray(ImageOps.autocontrast(r.convert("L"), 1), np.float32) / 255
             out = Image.fromarray(np.stack([np.interp(g, [0, .5, 1], c) for c in ([2, 32, 255], [6, 84, 255], [18, 255, 255])], -1).astype(np.uint8))
         elif k == "bw": out = ImageOps.autocontrast(r.convert("L"), 1).convert("RGB")
@@ -249,8 +249,8 @@ def _gl(im, o, s):
 
 @fx("idither")
 def _di(im, o, s):
-    n = max(1, round(num(o, "size", 3) * s)); r = rgb(im); g = r.resize((max(1, r.width // n), max(1, r.height // n)), Image.BOX); m = o.get("palette") or "hadal"
-    pals = {"bw": ["#000000", "#ffffff"], "hadal": ["#02060f", "#0b2a8f", "#2f6bff", "#ffffff"], "gameboy": ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"]}
+    n = max(1, round(num(o, "size", 3) * s)); r = rgb(im); g = r.resize((max(1, r.width // n), max(1, r.height // n)), Image.BOX); m = o.get("palette") or "bluejay"
+    pals = {"bw": ["#000000", "#ffffff"], "bluejay": ["#02060f", "#0b2a8f", "#2f6bff", "#ffffff"], "gameboy": ["#0f380f", "#306230", "#8bac0f", "#9bbc0f"]}
     if m == "full": q = g.quantize(16, dither=Image.FLOYDSTEINBERG)
     else:
         p = Image.new("P", (1, 1)); c = [v for h in pals[m] for v in ImageColor.getrgb(h)]; p.putpalette((c * 256)[:768]); q = ImageOps.autocontrast(g.convert("L")).convert("RGB").quantize(palette=p, dither=Image.FLOYDSTEINBERG)
@@ -402,7 +402,7 @@ def anim(job, files, o):
 # ---- readers -------------------------------------------------------
 def info(path):
     try: im = Image.open(path)
-    except Exception: raise UserError(f"{Path(path).name} isn't a picture HADAL can read.")
+    except Exception: raise UserError(f"{Path(path).name} isn't a picture Bluejay can read.")
     st = Path(path).stat(); ex = {}
     try:
         e = im.getexif()

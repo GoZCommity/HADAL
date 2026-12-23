@@ -122,7 +122,7 @@ class Recorder:
 
     def _spawn(self, args, feed):
         self.log = open(TMP / f"ff-{id(self)}.log", "wb"); self.feed = feed
-        self.p = subprocess.Popen([FFMPEG, "-hide_banner", "-y", "-loglevel", "error", *map(str, args)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log, creationflags=NOWIN | (0 if os.environ.get("HADAL_QUIET") else 0x8000))
+        self.p = subprocess.Popen([FFMPEG, "-hide_banner", "-y", "-loglevel", "error", *map(str, args)], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log, creationflags=NOWIN | (0 if os.environ.get("BLUEJAY_QUIET") else 0x8000))
         self.th = threading.Thread(target=feed.run, args=(self.p.stdin,), daemon=True); self.th.start(); self.t0 = time.time()
 
     def _err(self):
@@ -275,7 +275,7 @@ def lapse_start(o):
     def run():
         with mss.MSS() as m:
             while _lapse["on"]:
-                t = time.time(); g = m.grab(m.monitors[1]); Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX").save(d / f"{_lapse['n']:06d}.jpg", quality=90); _lapse["n"] += 1
+                t = time.time(); g = m.grab(m.monitors[min(int(o.get("screen") or 0) + 1, len(m.monitors) - 1)]); Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX").save(d / f"{_lapse['n']:06d}.jpg", quality=90); _lapse["n"] += 1
                 while _lapse["on"] and time.time() - t < gap: time.sleep(.05)
         n = _lapse["n"]
         def fin(job):
@@ -313,9 +313,10 @@ class Overlay:
             if "e" in box: raise box["e"]
             return box.get("r")
 
-    def top(self, x, y, w, h, bg="#000001", clear=False, through=False, hide=True):
+    def top(self, x, y, w, h, bg="#000001", clear=False, through=False, hide=True, alpha=None):
         t = self.tk.Toplevel(self.root); t.overrideredirect(True); t.geometry(f"{w}x{h}+{x}+{y}"); t.configure(bg=bg); t.attributes("-topmost", True)
         if clear: t.attributes("-transparentcolor", bg)
+        if alpha: t.attributes("-alpha", alpha)  # before the styles below, which Tk would reset
         t.update_idletasks(); hw = W.HWND(u32.GetParent(t.winfo_id()))
         if through: u32.SetWindowLongW(hw, -20, u32.GetWindowLongW(hw, -20) | 0x80000 | 0x20 | 0x08000000 | 0x80)
         if hide: u32.SetWindowDisplayAffinity(hw, 0x11)
@@ -326,7 +327,7 @@ ov = Overlay()
 
 def toast(text):
     emit("toast", text=text)
-    if not settings.get("toasts") or os.environ.get("HADAL_QUIET"): return
+    if not settings.get("toasts") or os.environ.get("BLUEJAY_QUIET"): return
     def f():
         import tkinter.font as tf
         fo = tf.Font(family="Bahnschrift", size=13); w = fo.measure(text) + 52; m = monitors()[1]; t = ov.top(m["left"] + m["width"] - w - 24, m["top"] + 24, w, 44, "#02060f", through=True)
@@ -510,23 +511,26 @@ clicker = Clicker()
 VK = {**{f"F{i}": 0x6F + i for i in range(1, 25)}, **{chr(c): c for c in [*range(48, 58), *range(65, 91)]}, "SPACE": 32, "ENTER": 13, "TAB": 9, "INSERT": 45, "DELETE": 46, "HOME": 36, "END": 35, "PAGEUP": 33, "PAGEDOWN": 34, "UP": 38, "DOWN": 40, "LEFT": 37, "RIGHT": 39, "PAUSE": 19, "PRINTSCREEN": 44, "`": 192, "-": 189, "=": 187}
 MOD = {"CTRL": 2, "SHIFT": 4, "ALT": 1, "WIN": 8}
 class Hotkeys:
-    def __init__(self): self.acts, self.bad, self.tid, self.ready = {}, [], 0, threading.Event()
+    def __init__(self): self.acts, self.bad, self.tid, self.ready, self.map, self.extra = {}, [], 0, threading.Event(), {}, lambda: []
     def start(self, acts): self.acts = acts; threading.Thread(target=self.run, daemon=True).start(); self.ready.wait(3)
     def reload(self): self.ready.clear(); u32.PostThreadMessageW(self.tid, 0x8001, 0, 0); self.ready.wait(2); return self.bad
     def bind(self):
         self.bad = []
-        for i, (n, _) in enumerate(self.acts.items(), 1):
-            u32.UnregisterHotKey(None, i); s = (settings["hotkeys"].get(n) or "").upper()
+        for i in self.map: u32.UnregisterHotKey(None, i)
+        self.map = {}
+        for i, (n, s, f) in enumerate([*((n, settings["hotkeys"].get(n), f) for n, f in self.acts.items()), *(("key:" + s, s, f) for s, f in self.extra())], 1):
+            s = (s or "").upper()
             if not s: continue
             *ms, k = s.split("+"); 
             if k not in VK or not u32.RegisterHotKey(None, i, sum(MOD.get(m, 0) for m in ms) | 0x4000, VK[k]): self.bad.append(n)
+            else: self.map[i] = f
         self.ready.set()
     def run(self):
-        self.tid = k32.GetCurrentThreadId(); m = W.MSG(); u32.PeekMessageW(ctypes.byref(m), None, 0, 0, 0); self.bind(); L = list(self.acts.values())
+        self.tid = k32.GetCurrentThreadId(); m = W.MSG(); u32.PeekMessageW(ctypes.byref(m), None, 0, 0, 0); self.bind()
         while u32.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
             if m.message == 0x8001: self.bind()
             elif m.message == 0x312:
-                def go(f=L[m.wParam - 1]):
+                def go(f=self.map.get(m.wParam, lambda: None)):
                     try: f()
                     except UserError as e: toast(str(e))
                     except Exception as e: toast(f"Hotkey failed: {e}")
@@ -536,4 +540,4 @@ hotkeys = Hotkeys()
 
 def state():
     return {"rec": recorder.on, "rec_kind": recorder.meta.get("kind"), "rec_t0": recorder.t0, "level": round(recorder.feed.level, 3) if recorder.on and recorder.feed else 0, "warn": recorder.feed.warn if recorder.on else [], "clip": clips.want, "clip_live": clips.on, "clip_err": clips.err, "clip_warn": clips.rec.feed.warn if clips.on else [],
-            "lapse": _lapse["on"], "lapse_n": _lapse["n"], "click": clicker.on, "click_n": clicker.count, "cross": bool(ov.cross), "pins": len(ov.pins)}
+            "lapse": _lapse["on"], "lapse_n": _lapse["n"], "click": clicker.on, "click_n": clicker.count, "cross": bool(ov.cross), "pins": len(ov.pins), "bar": bool(getattr(__import__("sys").modules.get("auto"), "_bar", {}).get("on"))}

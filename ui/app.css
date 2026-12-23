@@ -7,7 +7,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;bo
 #app{display:grid;grid-template-columns:216px minmax(0,1fr);height:100%}
 /* rail */
 .rail{border-right:1px solid var(--ln);display:flex;flex-direction:column;padding:20px 12px 12px;gap:2px;overflow:auto;min-height:0}
-.logo{display:flex;align-items:center;gap:12px;font:600 21px/1 var(--d);letter-spacing:.14em;padding:2px 8px 20px}.logo svg{width:26px;height:26px}
+.logo{display:flex;align-items:center;gap:12px;font:600 21px/1 var(--d);letter-spacing:.14em;padding:2px 8px 20px}.logo img{width:30px;height:30px}
 .rail button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:5px;color:#c3cfee;font-size:14px;white-space:nowrap}.rail button:hover{background:var(--p2);color:#fff}.rail button.on{background:var(--w);color:#000;font-weight:600}
 .rail small{font:12px var(--d);color:var(--mut);font-variant-numeric:tabular-nums}.rail .on small{color:#000}.rail .gap{flex:1;min-height:14px}
 .live{background:var(--b)!important;color:#fff!important;font-weight:600}.live small{color:#fff}
@@ -62,3 +62,5 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font:600 13px var(-
 @media(max-width:1000px){.bd{grid-template-columns:minmax(0,1fr)}.sheet{min-height:320px}}
 @media(max-width:760px){#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.rail{display:none}main{height:auto}.topbar{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--ln)}.topbar .btn{padding:8px 12px}.topbar select{flex:1}.home{padding:14px 14px 40px}.ask{font-size:24px}.field,.read,.quick{display:none}.home .grp{margin-top:18px}.list{grid-template-columns:1fr}.hd{padding:14px;gap:12px}.hd .sy{font-size:36px;min-width:46px}.hd h1{font-size:21px}.ctl,.sheet{padding:16px 14px}.pct,.big{font-size:56px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.sheet .f>label,.sheet .f>.lb{color:var(--sub)}.sheet .f output,.sheet .chk{color:var(--ink)}.sheet .chk input:not(:checked){background:#9fb0de}.sheet input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--b) var(--v,50%),#c9d5f7 var(--v,50%))}
+.ctl td:first-child{color:var(--mut)!important}.note{overflow-wrap:anywhere}

@@ -46,8 +46,8 @@ def kill(pids):
     for i in pids:
         try:
             p = psutil.Process(int(i))
-            if p.name().lower() in PROTECT: raise UserError(f"{p.name()} is part of Windows, so HADAL won't end it.")
-            if p.pid == os.getpid(): raise UserError("That's HADAL itself.")
+            if p.name().lower() in PROTECT: raise UserError(f"{p.name()} is part of Windows, so Bluejay won't end it.")
+            if p.pid == os.getpid(): raise UserError("That's Bluejay itself.")
             p.terminate(); n += 1
         except psutil.NoSuchProcess: pass
         except psutil.AccessDenied: raise UserError("Windows wouldn't allow it. That app may be running as administrator.")
@@ -172,7 +172,7 @@ _undo = []
 def guard(p):
     p = Path(p).resolve(); bad = [Path(os.environ.get(k, "C:/Windows")).resolve() for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA") if os.environ.get(k)]
     tmp = TMP.parent.resolve()
-    if len(p.parts) < 3 or p == Path.home() or (any(p == b or b in p.parents for b in bad) and tmp not in p.parents): raise UserError("That folder belongs to Windows or your apps, so HADAL won't move files in it.")
+    if len(p.parts) < 3 or p == Path.home() or (any(p == b or b in p.parents for b in bad) and tmp not in p.parents): raise UserError("That folder belongs to Windows or your apps, so Bluejay won't move files in it.")
     return p
 
 
@@ -224,7 +224,7 @@ def rename_run(files, o):
     if any(x["clash"] for x in pl): raise UserError("Two files would get the same name. Add {n} to the pattern.")
     pl = [x for x in pl if x["name"] != x["new"]]; tmp = []; done = []
     for x in pl: guard(Path(x["from"]).parent)
-    for i, x in enumerate(pl): t = Path(x["from"]).with_name(f"~hadal{os.getpid()}-{i}.tmp"); os.rename(x["from"], t); tmp.append(t)
+    for i, x in enumerate(pl): t = Path(x["from"]).with_name(f"~bluejay{os.getpid()}-{i}.tmp"); os.rename(x["from"], t); tmp.append(t)
     for t, x in zip(tmp, pl): q = Path(x["from"]).with_name(x["new"]); os.rename(t, q); done.append((str(q), x["from"]))
     if done: _undo.append(done)
     return len(done)
@@ -392,22 +392,35 @@ def opacity(h, pct):
 
 # display gamma ------------------------------------------------------
 _gamma0 = None
+def _screens():
+    """One drawing context per connected display: the combined desktop one refuses colour changes when there are several."""
+    class D(ctypes.Structure): _fields_ = [("cb", W.DWORD), ("name", ctypes.c_wchar * 32), ("text", ctypes.c_wchar * 128), ("flags", W.DWORD), ("id", ctypes.c_wchar * 128), ("key", ctypes.c_wchar * 128)]
+    g = ctypes.windll.gdi32; g.CreateDCW.restype = ctypes.c_void_p; i, r = 0, {}
+    while True:
+        d = D(); d.cb = ctypes.sizeof(D)
+        if not u32.EnumDisplayDevicesW(None, i, ctypes.byref(d), 0): return r
+        i += 1
+        if d.flags & 1 and (h := g.CreateDCW("DISPLAY", d.name, None, None)): r[d.name] = ctypes.c_void_p(h)
+
 def gamma(g=1.0, bright=0, warm=0, reset=False):
     global _gamma0
-    dc = u32.GetDC(0); R = (ctypes.c_ushort * 256) * 3
+    api = ctypes.windll.gdi32; R = (ctypes.c_ushort * 256) * 3; _gamma0 = _gamma0 or {}; done = 0; dcs = _screens()
     try:
-        if _gamma0 is None:
-            r = R()
-            if not ctypes.windll.gdi32.GetDeviceGammaRamp(dc, r): raise UserError("This display doesn't let apps change its colour.")
-            _gamma0 = r
-        if reset: ok = ctypes.windll.gdi32.SetDeviceGammaRamp(dc, _gamma0)
-        else:
-            g, b, k = max(.6, min(1.8, float(g))), max(-20, min(20, float(bright))) / 100, max(0, min(100, float(warm))) / 100; r = R()
+        for n, dc in dcs.items():
+            if n not in _gamma0:
+                r = R()
+                if reset or not api.GetDeviceGammaRamp(dc, r): continue
+                _gamma0[n] = r
+            if reset: done += bool(api.SetDeviceGammaRamp(dc, _gamma0[n])); continue
+            v, b, k = max(.6, min(1.8, float(g))), max(-20, min(20, float(bright))) / 100, max(0, min(100, float(warm))) / 100; r = R()
             for c, m in enumerate((1, 1 - .18 * k, 1 - .42 * k)):
-                for i in range(256): r[c][i] = int(max(0, min(1, (i / 255) ** (1 / g) * m + b * (i / 255) ** .5)) * 65535)
-            ok = ctypes.windll.gdi32.SetDeviceGammaRamp(dc, r)
-    finally: u32.ReleaseDC(0, dc)
-    if not ok: raise UserError("Windows refused that setting. Turn off HDR or try a smaller change.")
+                for i in range(256): r[c][i] = int(max(0, min(1, (i / 255) ** (1 / v) * m + b * (i / 255) ** .5)) * 65535)
+            done += bool(api.SetDeviceGammaRamp(dc, r))
+    finally:
+        for dc in dcs.values(): api.DeleteDC(dc)
+    if reset and not _gamma0: return True
+    if not _gamma0: raise UserError("Your displays don't let apps change their colour.")
+    if not done: raise UserError("Windows refused that setting. Turn off HDR or try a smaller change.")
     return True
 
 # keep awake / power -------------------------------------------------

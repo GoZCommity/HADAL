@@ -2,28 +2,31 @@
 import http.server, inspect, json, mimetypes, os, secrets, subprocess, sys, threading, time, traceback, urllib.parse
 from pathlib import Path
 from core import *
-import capture, images, media, net, system, update
+import auto, capture, images, media, net, system, update
 
-KEY = os.environ.get("HADAL_KEY") or secrets.token_urlsafe(18)
+KEY = os.environ.get("BLUEJAY_KEY") or secrets.token_urlsafe(18)
 UI = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "ui"
 window = None  # set by main when running as a desktop app
-mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".js"); mimetypes.add_type("image/svg+xml", ".svg")
 
-TITLES = {}
-def run_tool(tool, files=None, opts=None, title=None):
-    files, o = [str(f) for f in files or []], opts or {}
-    for f in files:
-        if not os.path.exists(f): raise UserError(f"File not found: {Path(f).name}")
+def tool_fn(tool, files, o):
     S = system
     table = {"dl": lambda j: net.download(j, o), "zip": lambda j: S.zip_make(j, files, o), "unzip": lambda j: S.zip_open(j, files, o), "hash": lambda j: S.hashes(j, files), "tts": lambda j: capture.speak(j, o), "speed": lambda j: net.speedtest(j, o),
              "diskmap": lambda j: S.diskmap(j, o.get("dir")), "bigfiles": lambda j: S.bigfiles(j, o.get("dir"), o.get("mb"), o.get("days")), "dupes": lambda j: S.dupes(j, o.get("dir"), o.get("kb")), "empties": lambda j: S.empties(j, o.get("dir"))}
-    if tool in media.OPS: fn = lambda j: media.OPS[tool](j, files, o)
-    elif tool in images.FX: fn = lambda j: images.run(j, tool, files, o)
-    elif tool in images.MULTI: fn = lambda j: images.MULTI[tool](j, files, o)
-    elif tool.startswith("pdf"): fn = lambda j: S.pdf(j, tool, files, o)
-    elif tool in table: fn = table[tool]
-    else: raise UserError("Unknown tool.")
-    return start_job(tool, title or tool, fn).view()
+    if tool in media.OPS: return lambda j: media.OPS[tool](j, files, o)
+    if tool in images.FX: return lambda j: images.run(j, tool, files, o)
+    if tool in images.MULTI: return lambda j: images.MULTI[tool](j, files, o)
+    if tool.startswith("pdf"): return lambda j: S.pdf(j, tool, files, o)
+    if tool in table: return table[tool]
+    raise UserError("Unknown tool.")
+auto.tool_fn = tool_fn
+
+
+def run_tool(tool, files=None, opts=None, title=None):
+    files = [str(f) for f in files or []]
+    for f in files:
+        if not os.path.exists(f): raise UserError(f"File not found: {Path(f).name}")
+    return start_job(tool, title or tool, tool_fn(tool, files, opts or {})).view()
 
 
 def shot(mode="region", delay=0, copy=True):
@@ -107,7 +110,7 @@ def clip_start(**o):
 
 C = capture
 API = {
-    "boot": lambda: {"update": update.state, "settings": settings, "native": bool(window), "ffmpeg": bool(FFMPEG and FFPROBE), "state": C.state(), "bad": C.hotkeys.bad, "home": str(Path.home()), "monitors": C.monitors()[1:], "jobs": [j.view() for j in reversed(jobs.values())]},
+    "boot": lambda: {"update": update.state, "settings": settings, "native": bool(window), "ffmpeg": bool(FFMPEG and FFPROBE), "state": C.state(), "menu": auto.menu(), "bad": C.hotkeys.bad, "home": str(Path.home()), "monitors": C.monitors()[1:], "jobs": [j.view() for j in reversed(jobs.values())]},
     "update_check": update.check, "update_install": update.install, "get_ffmpeg": update.get_ffmpeg, "weblink": lambda url: weblink(url),
     "settings": lambda patch: save_settings(patch), "store": lambda key, value: (settings["store"].__setitem__(key, value), save_settings())[0], "hotkeys": set_hotkeys,
     "run": run_tool, "jobs": lambda: [j.view() for j in reversed(jobs.values())], "job": lambda id: jobs[id].view() if id in jobs else None, "cancel": lambda id: jobs[id].cancel() if id in jobs else None,
@@ -119,6 +122,8 @@ API = {
     "iinfo": images.info, "palette": images.palette, "ascii": images.ascii_art, "qr_read": lambda path: images.read_qr(images.load(path)),
     "stats": system.stats, "processes": system.processes, "kill": system.kill, "specs": system.specs, "sort_plan": system.sort_plan, "sort_run": system.sort_run, "rename_plan": system.rename_plan, "rename_run": system.rename_run, "undo": system.undo, "apps": system.apps, "uninstall": system.uninstall, "startup": system.startup, "temp": lambda clean=False: system.temp_scan(clean), "windows": system.windows, "pin_window": system.pin_window, "opacity": system.opacity, "gamma": system.gamma, "awake": system.awake, "awake_on": lambda: system._awake.is_set(), "power": system.power, "power_state": system.power_state, "power_cancel": system.power_cancel, "clip_set": system.clip_set, "clip_watch": system.clip_watch, "clip_history": system.clip_history, "clip_clear": lambda: system.history.clear(),
     "phone": net.phone.state, "phone_start": net.phone.start, "phone_stop": net.phone.stop, "phone_share": net.phone.share, "phone_unshare": net.phone.unshare, "qr": net.qr_svg, "qr_file": lambda **o: start_job("qr", "QR code", lambda j: [net.qr_file(o)]).view(), "translate": net.translate, "ping": net.ping, "site": net.site, "dns": net.dns, "netinfo": net.netinfo, "currency": net.currency, "weather": net.weather,
+    "recipe_run": lambda files, steps, name="Recipe": auto.recipe_run(files, steps, name).view(), "watches": auto.watches, "opened": auto.opened, "menu": auto.menu, "draw": auto.draw_screen, "bar": lambda **o: auto.bar(o),
+    "outputs": auto.outputs, "sound_play": auto.sound_play, "sound_stop": auto.sound_stop, "sound_keys": lambda: {"bad": C.hotkeys.reload()}, "sounds_on": lambda: list(auto._play),
     "savetext": lambda text, name="text", ext=".txt": (lambda p: (p.write_text(text, "utf-8"), str(p))[1])(outpath("Files", name, ext)),
 }
 
@@ -142,7 +147,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         keyed = secrets.compare_digest(q.get("k", "").encode(), KEY.encode())
         try:
             if u.path == "/":
-                if not keyed: return self.send("Open HADAL from its own window.", "text/plain", 403)
+                if not keyed: return self.send("Open Bluejay from its own window.", "text/plain", 403)
                 return self.send((UI / "index.html").read_bytes(), "text/html; charset=utf-8", Cache_Control="no-store", Content_Security_Policy="default-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'")
             if u.path == "/file" and keyed: return self.file(Path(q["path"]))
             f = (UI / u.path.lstrip("/")).resolve()
@@ -205,17 +210,17 @@ def boot_hotkeys():
     def show():
         if window: window.show(); window.restore(); C.u32.SetForegroundWindow(__import__("ctypes").wintypes.HWND(window.native.Handle.ToInt64()))
         emit("focus")
-    C.hotkeys.start({"clip": lambda: C.clips.save(), "record": rec, "shot": lambda: shot("region"), "ocr": lambda: scr_ocr(), "click": lambda: C.clicker.toggle(), "open": show}); return show
+    C.hotkeys.extra = auto.sound_keys; C.hotkeys.start({"clip": lambda: C.clips.save(), "record": rec, "shot": lambda: shot("region"), "ocr": lambda: scr_ocr(), "click": lambda: C.clicker.toggle(), "open": show}); return show
 
 
 def weblink(url):
-    """Opens a page in the browser; only HADAL's own project pages."""
+    """Opens a page in the browser; only Bluejay's own project pages."""
     if not url.startswith(f"https://github.com/{update.REPO}"): raise UserError("That link isn't allowed.")
     __import__("webbrowser").open(url); return True
 
 
 def cleanup():
-    for f in (C.clicker.stop, lambda: C.recorder.stop() if C.recorder.on else 0, lambda: C.clips.stop() if C.clips.want else 0, C.lapse_stop, lambda: system.awake(False), lambda: system.gamma(reset=True) if system._gamma0 else 0, lambda: [net.phone.stop(m) for m in list(net.phone.srv)]):
+    for f in (auto.retire, auto.sound_stop, C.clicker.stop, lambda: C.recorder.stop() if C.recorder.on else 0, lambda: C.clips.stop() if C.clips.want else 0, C.lapse_stop, lambda: system.awake(False), lambda: system.gamma(reset=True) if system._gamma0 else 0, lambda: [net.phone.stop(m) for m in list(net.phone.srv)]):
         try: f()
         except Exception: pass
     for j in list(jobs.values()):
@@ -235,7 +240,7 @@ def sweep():
 
 
 if __name__ == "__main__":  # development server
-    if os.environ.get("HADAL_QUIET"): __import__("psutil").Process().nice(64)
+    if os.environ.get("BLUEJAY_QUIET"): __import__("psutil").Process().nice(64)
     __import__("ctypes").windll.shcore.SetProcessDpiAwareness(2)
-    s, url = serve(int(os.environ.get("PORT", 8765))); os.environ.get("HADAL_QUIET") or boot_hotkeys(); print("HADAL dev server up", flush=True)
+    s, url = serve(int(os.environ.get("PORT", 8765))); os.environ.get("BLUEJAY_QUIET") or boot_hotkeys(); auto.start(); print("Bluejay dev server up", flush=True)
     while True: time.sleep(60)

@@ -14,7 +14,7 @@ const tsec = v => String(v).split(':').reduce((a, x) => a * 60 + (parseFloat(x) 
 const fileURL = p => `/file?k=${encodeURIComponent(KEY)}&path=${encodeURIComponent(p)}`;
 async function raw(path, body, hd = {}) { return fetch(path, {method: 'POST', headers: {'X-Key': KEY, ...hd}, body}) }
 async function api(name, args = {}) {
-  let r; try { r = await (await raw('/api/' + name, JSON.stringify(args))).json() } catch { throw Error('HADAL lost its connection. Restart the app.') }
+  let r; try { r = await (await raw('/api/' + name, JSON.stringify(args))).json() } catch { throw Error('Bluejay lost its connection. Restart the app.') }
   if (!r.ok) throw Error(r.error); return r.data;
 }
 /* events */
@@ -68,8 +68,8 @@ function folderField(label, k, cb) { const i = h('input.in', {value: store(k, ''
 let taker = null; const take = f => { taker = f };
 async function incoming(files) { if (!files.length) return; if (taker && await taker(files)) return; fire('orphan', files) }
 on('drop', guard(async e => { document.body.classList.remove('dropall'); incoming(await api('fileinfo', {paths: e.paths})) }));
-let dragN = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragN++; document.body.classList.add('dropall') } }); addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dropall') } }); addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', guard(async e => { e.preventDefault(); dragN = 0; document.body.classList.remove('dropall'); if (!A.native && e.dataTransfer.files.length) incoming(await upload(e.dataTransfer.files)) }));
+let dragN = 0; addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragN++; document.body.classList.add('dropall') } }); addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dropall') } }); addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', () => { dragN = 0; document.body.classList.remove('dropall') }, true);
+addEventListener('drop', guard(async e => { e.preventDefault(); dragN = 0; document.body.classList.remove('dropall'); const F = e.dataTransfer.files; if (!F.length) return; if (!A.native) return incoming(await upload(F)); const names = [...F].map(f => f.name); chrome.webview.postMessageWithAdditionalObjects('FilesDropped', F); incoming(await api('dropped', {names})) }));
 addEventListener('paste', guard(async e => { const f = [...e.clipboardData?.files || []]; if (!f.length) return; e.preventDefault(); incoming(await upload(f.map(x => x.name && x.name !== 'image.png' ? x : new File([x], 'pasted.png', {type: x.type})))) }));
 
 /* ---------- output rendering ---------- */

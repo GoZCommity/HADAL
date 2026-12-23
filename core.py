@@ -2,9 +2,13 @@
 import json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback, uuid
 from pathlib import Path
 
-HOME = Path(os.environ.get("HADAL_HOME") or Path.home() / "Hadal")
+HOME = Path(os.environ.get("BLUEJAY_HOME") or Path.home() / "Bluejay")
+OLD = Path(os.environ.get("BLUEJAY_OLD") or Path.home() / "Hadal")  # the app's first name
+if (os.environ.get("BLUEJAY_OLD") or not os.environ.get("BLUEJAY_HOME")) and not HOME.exists() and (OLD / "settings.json").exists():
+    try: os.rename(OLD, HOME)
+    except OSError: HOME = OLD  # something in it is open: carry on there and try again next time
 HOME.mkdir(parents=True, exist_ok=True)
-TMP = Path(tempfile.gettempdir()) / "hadal-work"
+TMP = Path(tempfile.gettempdir()) / "bluejay-work"
 TMP.mkdir(parents=True, exist_ok=True)
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 
@@ -18,7 +22,7 @@ DEFAULTS = {
     "out": str(HOME), "clip_seconds": 30, "clip_fps": 60, "clip_mic": False, "clip_auto": False,
     "hotkeys": {"clip": "Ctrl+Shift+F9", "record": "Ctrl+Shift+F10", "shot": "Ctrl+Shift+F11",
                 "ocr": "Ctrl+Shift+F12", "click": "Ctrl+Shift+F8", "open": "Ctrl+Shift+Space"},
-    "tray": False, "toasts": True, "updates": True, "favs": ["shrink", "clips", "record", "shot", "phone", "dlvideo"],
+    "tray": False, "toasts": True, "updates": True, "recipes": [], "watch": [], "sounds": [], "win": None, "favs": ["recipes", "shrink", "clips", "record", "shot", "phone", "dlvideo"],
     "recent": [], "store": {},
 }
 _sfile = HOME / "settings.json"
@@ -32,6 +36,7 @@ def _load():
         hk = {**s["hotkeys"], **saved.get("hotkeys", {})}
         s.update({k: v for k, v in saved.items() if k in DEFAULTS})
         s["hotkeys"] = hk
+        if HOME != OLD and (Path(s["out"]) == OLD or OLD in Path(s["out"]).parents): s["out"] = str(HOME / Path(s["out"]).relative_to(OLD))
     except FileNotFoundError:
         pass
     except Exception:
@@ -81,6 +86,7 @@ def outdir(sub):
 
 
 _reserved, _rlock = set(), threading.Lock()
+making, made = threading.local(), set()  # what recipes create, so watched folders never react to their own results
 
 
 def outpath(sub, stem, ext):
@@ -91,6 +97,7 @@ def outpath(sub, stem, ext):
             p = d / f"{stem}{'' if n == 1 else f' ({n})'}{ext}"
             if not p.exists() and str(p) not in _reserved:
                 _reserved.add(str(p))
+                if getattr(making, "on", False): made.add(str(p))
                 return p
             n += 1
 
@@ -222,7 +229,7 @@ def probe(path):
     except ValueError:
         j = {}
     if not j.get("streams"):
-        raise UserError(f"{Path(path).name} isn't a media file HADAL can read.")
+        raise UserError(f"{Path(path).name} isn't a media file Bluejay can read.")
     v = next((s for s in j["streams"] if s["codec_type"] == "video" and not s.get("disposition", {}).get("attached_pic")), None)
     a = next((s for s in j["streams"] if s["codec_type"] == "audio"), None)
     f = j["format"]
